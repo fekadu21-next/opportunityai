@@ -1,0 +1,68 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Http\Request;
+use App\Models\Opportunity;
+use App\Models\Application;
+use Illuminate\Support\Facades\Auth;
+
+class OpportunityController extends Controller
+{
+    public function index(Request $request)
+    {
+        $category = $request->query('category'); // optional filter
+        
+        $query = Opportunity::with(['category', 'country', 'organization'])
+            ->where('status', 'active')
+            ->where(function ($q) {
+                $q->whereNull('deadline')
+                    ->orWhereDate('deadline', '>=', now()->toDateString());
+            })
+            ->orderBy('created_at', 'desc');
+
+        if ($category) {
+            $query->whereHas('category', function($q) use ($category) {
+                $q->where('name', $category);
+            });
+        }
+
+        $opportunities = $query->limit(50)->get();
+
+        return response()->json($opportunities);
+    }
+
+    public function show(Opportunity $opportunity)
+    {
+        // Eager load related data
+        $opportunity->load(['category', 'country', 'organization']);
+        
+        return response()->json($opportunity);
+    }
+
+    public function apply(Request $request, Opportunity $opportunity)
+    {
+        $user = Auth::user();
+
+        // Track application in database
+        Application::updateOrCreate(
+            [
+                'user_id' => $user->id,
+                'opportunity_id' => $opportunity->id
+            ],
+            [
+                'status' => 'Applied',
+                'applied_at' => now(),
+            ]
+        );
+
+        // Return the source URL to redirect the user
+        return response()->json([
+            'message' => 'Application tracked successfully',
+            'url' => $opportunity->apply_url
+                ?? $opportunity->official_url
+                ?? $opportunity->source_url,
+        ]);
+    }
+}

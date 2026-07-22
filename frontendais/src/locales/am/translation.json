@@ -1,0 +1,21 @@
+{
+  "nav": {
+    "home": "ዋና ገጽ",
+    "about": "ስለ እኛ",
+    "scholarships": "ስኮላርሺፖች",
+    "internships": "ልምምዶች",
+    "jobs": "ስራዎች",
+    "ai_search": "AI ፍለጋ",
+    "recommendations": "ምክሮች",
+    "login": "ግባ",
+    "signup": "ተመዝገብ",
+    "admin_panel": "የአስተዳዳሪ පኔል",
+    "dashboard": "የተማሪ ዳሽቦርድ",
+    "logout": "ውጣ",
+    "undergraduate": "የመጀመሪያ ዲግሪ",
+    "master": "ማስተርስ",
+    "phd": "ፒኤችዲ",
+    "national": "አገር አቀፍ",
+    "international": "ዓለም አቀፍ"
+  }
+}

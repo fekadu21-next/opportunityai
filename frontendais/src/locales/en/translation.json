@@ -1,0 +1,21 @@
+{
+  "nav": {
+    "home": "Home",
+    "about": "About",
+    "scholarships": "Scholarships",
+    "internships": "Internships",
+    "jobs": "Jobs",
+    "ai_search": "AI Search",
+    "recommendations": "Recommendations",
+    "login": "Log in",
+    "signup": "Sign up",
+    "admin_panel": "Admin Control Panel",
+    "dashboard": "Student Dashboard",
+    "logout": "Logout",
+    "undergraduate": "Undergraduate",
+    "master": "Master",
+    "phd": "PhD",
+    "national": "National",
+    "international": "International"
+  }
+}
