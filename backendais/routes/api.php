@@ -8,6 +8,8 @@ use App\Http\Controllers\Api\UserSkillController;
 use App\Http\Controllers\Api\OpportunitySearchController;
 use App\Http\Controllers\Api\OpportunityController;
 use App\Http\Middleware\CheckRole;
+use App\Http\Controllers\Api\RecommendationController;
+use App\Http\Controllers\TrustedSourceController;
 
 // Public routes
 Route::post('/register', [AuthController::class, 'register']);
@@ -18,6 +20,13 @@ Route::get('/skills', [SkillController::class, 'index']); // Public/User readabl
 Route::get('/search', [OpportunitySearchController::class, 'index']); // AI-powered search
 Route::get('/opportunities', [OpportunityController::class, 'index']); // Get all dynamic opportunities
 Route::get('/opportunities/{opportunity}', [OpportunityController::class, 'show']); // Get single opportunity details
+
+Route::middleware('auth:sanctum')->group(function(){
+    Route::post('/recommendations/generate',[RecommendationController::class,'generate']);
+    Route::get('/recommendations',[RecommendationController::class,'index']);
+    Route::put('/recommendations/{id}/view',[RecommendationController::class,'view']);
+});
+
 
 // Protected routes
 Route::middleware('auth:sanctum')->group(function () {
@@ -46,5 +55,16 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/skills', [SkillController::class, 'store']);
         Route::put('/skills/{skill}', [SkillController::class, 'update']);
         Route::delete('/skills/{skill}', [SkillController::class, 'destroy']);
+
+        // Trusted Source Management (Admin only)
+        Route::get('/admin/trusted-sources', [TrustedSourceController::class, 'index']);
+        Route::post('/admin/trusted-sources', [TrustedSourceController::class, 'store']);
+        Route::get('/admin/trusted-sources/{id}', [TrustedSourceController::class, 'show']);
+        Route::put('/admin/trusted-sources/{id}', [TrustedSourceController::class, 'update']);
+        Route::delete('/admin/trusted-sources/{id}', [TrustedSourceController::class, 'destroy']);
+        Route::post('/admin/trusted-sources/{id}/deactivate', [TrustedSourceController::class, 'deactivate']);
+        Route::post('/admin/trusted-sources/{id}/adjust-trust-score', [TrustedSourceController::class, 'adjustTrustScore']);
+        Route::get('/admin/trusted-sources/top-performers', [TrustedSourceController::class, 'topPerformers']);
+        Route::get('/admin/trusted-sources/statistics', [TrustedSourceController::class, 'statistics']);
     });
 });

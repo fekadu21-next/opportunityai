@@ -21,24 +21,60 @@ class Opportunity extends Model
 
         'official_url',
         'source_url',
-        'apply_url', // ✅ FIXED
+        'apply_url',
 
         'image',
         'ai_summary',
         'status',
 
-        // ✅ NEW FIELDS
+        // Education & field
         'degree',
         'study_field',
         'eligibility',
+        'eligibility_requirements',
         'benefits',
         'location_type',
         'tags',
+
+        // Pipeline enhancement fields
+        'ethiopian_eligibility',
+        'eligibility_reasoning',
+        'eligible_countries',
+        'source_verification_status',
+        'source_verification_reason',
+        'application_url_verified',
+        'application_domain',
+        'application_verification_reason',
+        'application_checked_at',
+        'deadline_status',
+        'last_checked_at',
+        'canonical_url',
+        'content_hash',
+        'normalized_title',
+        'opportunity_type',
+        'study_level',
+        'application_method',
+        'published_at',
+
+        // Trust & verification (renamed from fraud_score)
+        'trust_score',
+        'is_verified',
+        'verification_date',
+        'verification_status',
+        'verification_reasons',
+        'risk_factors',
     ];
 
     protected $casts = [
-        'tags' => 'array', // ✅ IMPORTANT
-        'deadline' => 'date', // ✅ good practice
+        'tags' => 'array',
+        'deadline' => 'date',
+        'risk_factors' => 'array',
+        'verification_date' => 'datetime',
+        'eligible_countries' => 'array',
+        'verification_reasons' => 'array',
+        'last_checked_at' => 'datetime',
+        'application_checked_at' => 'datetime',
+        'published_at' => 'datetime',
     ];
 
     public function organization()

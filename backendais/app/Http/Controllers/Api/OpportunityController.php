@@ -16,11 +16,16 @@ class OpportunityController extends Controller
         
         $query = Opportunity::with(['category', 'country', 'organization'])
             ->where('status', 'active')
+            ->where('deadline_status', '!=', 'expired')
+            ->where('verification_status', '!=', 'suspicious')
+            ->where('ethiopian_eligibility', '!=', 'not_eligible')
             ->where(function ($q) {
                 $q->whereNull('deadline')
                     ->orWhereDate('deadline', '>=', now()->toDateString());
             })
-            ->orderBy('created_at', 'desc');
+            ->orderByRaw("CASE WHEN ethiopian_eligibility = 'eligible' THEN 0 WHEN ethiopian_eligibility = 'potentially_eligible' THEN 1 ELSE 2 END")
+            ->orderByDesc('trust_score')
+            ->orderByDesc('created_at');
 
         if ($category) {
             $query->whereHas('category', function($q) use ($category) {

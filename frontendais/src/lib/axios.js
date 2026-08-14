@@ -7,7 +7,6 @@ const api = axios.create({
     'Accept': 'application/json',
   },
 });
-
 // Interceptor to add token to every request if it exists
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('token');

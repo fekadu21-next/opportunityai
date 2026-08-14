@@ -137,6 +137,37 @@ class NLPService
         if ($studyField) $tags[] = strtolower($studyField);
 
         // =========================
+        // ✅ TRUSTED SOURCE RECOGNITION
+        // =========================
+        $recognizedTrustedSources = [];
+        $trustedSourcePatterns = [
+            'un.org' => 'United Nations',
+            'undp.org' => 'UNDP',
+            'unesco.org' => 'UNESCO',
+            'who.int' => 'World Health Organization',
+            'worldbank.org' => 'World Bank',
+            'daad.de' => 'DAAD',
+            'erasmusplus.eu' => 'Erasmus+',
+            'fulbright.org' => 'Fulbright',
+            'chevening.org' => 'Chevening',
+            'commonwealthscholarships.org' => 'Commonwealth',
+            'au.int' => 'African Union',
+            'igad.int' => 'IGAD',
+            'moe.gov.et' => 'Ethiopian Ministry of Education',
+            'oxfam.org' => 'Oxfam',
+            'redcross.org' => 'Red Cross',
+            'savethechildren.net' => 'Save the Children',
+            'worldvision.org' => 'World Vision',
+        ];
+
+        foreach ($trustedSourcePatterns as $domain => $orgName) {
+            if (str_contains($queryLower, $domain) || str_contains($queryLower, strtolower($orgName))) {
+                $recognizedTrustedSources[] = $orgName;
+                $tags[] = 'trusted_source';
+            }
+        }
+
+        // =========================
         // ✅ TYPO CORRECTIONS
         // =========================
         $typos = [
@@ -187,6 +218,7 @@ class NLPService
             'study_field'    => $studyField,
             'location_type'  => $locationType,
             'tags'           => $tags,
+            'trusted_sources'=> $recognizedTrustedSources,
         ];
     }
 }

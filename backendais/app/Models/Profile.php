@@ -17,10 +17,14 @@ class Profile extends Model
         'bio',
         'interests',
         'profile_photo',
+        'preferred_countries',
+        'saved_opportunities_count',
+        'applied_opportunities_count',
     ];
 
     protected $casts = [
         'interests' => 'array',
+        'preferred_countries' => 'array',
     ];
     /*
     |--------------------------------------------------------------------------
@@ -35,4 +39,8 @@ class Profile extends Model
     {
         return $this->belongsTo(Country::class);
     }
+    public function getPreferredCountries()
+{
+    return \App\Models\Country::whereIn('id', $this->preferred_countries ?? [])->get();
+}
 }

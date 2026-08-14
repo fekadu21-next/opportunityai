@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Profile\UpdateProfileRequest;
 use App\Http\Resources\ProfileResource;
 use Illuminate\Http\Request;
+use App\Jobs\GenerateRecommendationsForUserJob;
 
 class ProfileController extends Controller
 {
@@ -25,6 +26,9 @@ class ProfileController extends Controller
         );
 
         $profile->update($request->validated());
+
+        // Dispatch job to update recommendations based on new profile
+        GenerateRecommendationsForUserJob::dispatch($request->user());
 
         return response()->json([
             'message' => 'Profile updated successfully',

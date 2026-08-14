@@ -8,6 +8,7 @@ use App\Http\Requests\UserSkill\UpdateUserSkillRequest;
 use App\Http\Resources\UserSkillResource;
 use App\Models\UserSkill;
 use Illuminate\Http\Request;
+use App\Jobs\GenerateRecommendationsForUserJob;
 
 class UserSkillController extends Controller
 {
@@ -28,6 +29,8 @@ class UserSkillController extends Controller
 
         $userSkill = $request->user()->userSkills()->create($validated);
 
+        GenerateRecommendationsForUserJob::dispatch($request->user());
+
         return response()->json([
             'message' => 'Skill added to profile successfully',
             'user_skill' => new UserSkillResource($userSkill->load('skill')),
@@ -42,6 +45,8 @@ class UserSkillController extends Controller
 
         $userSkill->update($request->validated());
 
+        GenerateRecommendationsForUserJob::dispatch($request->user());
+
         return response()->json([
             'message' => 'Skill updated successfully',
             'user_skill' => new UserSkillResource($userSkill->load('skill')),
@@ -55,6 +60,8 @@ class UserSkillController extends Controller
         }
 
         $userSkill->delete();
+
+        GenerateRecommendationsForUserJob::dispatch($request->user());
 
         return response()->json([
             'message' => 'Skill removed successfully'

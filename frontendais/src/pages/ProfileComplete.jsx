@@ -5,7 +5,6 @@ import { useAuth } from '../context/AuthContext';
 import api from '../lib/axios';
 import { Button } from '../components/Button';
 import { Input } from '../components/Input';
-import { WORLD_COUNTRIES } from '../lib/countries';
 
 export const ProfileComplete = () => {
   const [formData, setFormData] = useState({
@@ -18,7 +17,7 @@ export const ProfileComplete = () => {
     english_level: '',
     bio: ''
   });
-  const [countries, setCountries] = useState(WORLD_COUNTRIES);
+  const [countries, setCountries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -30,9 +29,16 @@ export const ProfileComplete = () => {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const profileRes = await api.get('/profile');
+        const [profileRes, countriesRes] = await Promise.all([
+          api.get('/profile'),
+          api.get('/countries')
+        ]);
 
         const p = profileRes.data.data;
+        if (countriesRes.data?.data) {
+          setCountries(countriesRes.data.data);
+        }
+
         if (p) {
           setFormData({
             country_id: p.country?.id || '',
@@ -197,7 +203,8 @@ export const ProfileComplete = () => {
                         <li
                           key={c.id}
                           className="relative cursor-pointer select-none py-2.5 px-3.5 font-semibold text-slate-700 hover:text-blue-700 rounded-lg hover:bg-blue-50/70 transition-colors"
-                          onClick={() => {
+                          onMouseDown={(e) => {
+                            e.preventDefault(); // Prevents input onBlur from firing before this executes
                             setFormData({ ...formData, country_id: c.id });
                             setCountrySearch('');
                             setShowCountryDropdown(false);

@@ -3,62 +3,73 @@
 namespace App\Services;
 
 use App\Jobs\ExtractOpportunityJob;
+use App\Models\ProcessedUrl;
 use App\Models\SearchQuery;
 use App\Models\SearchResult;
 use App\Models\Opportunity;
-use App\Services\GeminiService;
-use App\Services\CountryService;
-use App\Services\OrganizationService;
 use Illuminate\Support\Facades\Log;
 
 class FetchOpportunityService
 {
-    protected $serpService;
-
-    public function __construct(SerpService $serpService)
-    {
-        $this->serpService = $serpService;
+    public function __construct(
+        protected SerpService $serpService,
+        protected TrustedSourceService $trustedSourceService,
+        protected SearchStrategyService $queryGenerator,
+        protected DuplicateService $duplicateService,
+    ) {
     }
 
-    private function getSearchQueries()
+    /**
+     * Run the full automatic discovery sweep.
+     */
+    public function run(int $maxQueries = null, int $perQuery = null, bool $runSync = false): void
     {
-        return [
-            // Jobs
-            "jobs in Ethiopia",
-            "remote jobs worldwide",
-            "marketing jobs worldwide",
-            "finance jobs worldwide",
-            "NGO jobs Africa",
+        $maxQueries = $maxQueries ?? (int) config('opportunity.max_queries_per_run', 20);
+        $perQuery = $perQuery ?? (int) config('opportunity.max_candidates_per_query', 8);
 
-            // Internships
-            "paid internships worldwide",
-            "business internships abroad",
-            "engineering internships",
+        $queries = $this->queryGenerator->generateSet([], $maxQueries);
 
-            // Scholarships
-            "fully funded bachelor scholarships",
-            "masters scholarships",
-            "phd scholarships",
-            "scholarships for Africans"
-        ];
-    }
+        Log::info('Opportunity discovery run started', ['query_count' => count($queries)]);
 
-    public function run()
-    {
-        $queries=$this->getSearchQueries();
-
-        foreach($queries as $query)
-        {
-            $this->fetchForQuery($query,10);
+        foreach ($queries as $entry) {
+            try {
+                $this->fetchForQuery($entry['query'], $perQuery, $runSync, $entry);
+            } catch (\Exception $e) {
+                Log::error('Discovery query failed', [
+                    'query' => $entry['query'],
+                    'error' => $e->getMessage(),
+                ]);
+            }
         }
+
+        Log::info('Opportunity discovery run finished', ['query_count' => count($queries)]);
     }
 
-    public function fetchForQuery($query, $limit = 10, bool $runSync = false)
+    /**
+     * Generate search queries for a specific user-driven search.
+     */
+    public function generateQueriesForSearch(string $keyword, string $category = null, array $filters = []): array
+    {
+        return $this->queryGenerator->generateSet(array_merge([
+            'keywords' => $keyword,
+            'category' => $category,
+        ], $filters), (int) config('opportunity.max_queries_per_run', 20));
+    }
+
+    /**
+     * Search one query, persist candidate URLs, and dispatch processing.
+     *
+     * Search API results are only candidate URLs: each one is normalized,
+     * deduplicated, checked against recent processing history, and only then
+     * queued for the extraction pipeline.
+     */
+    public function fetchForQuery(string $query, int $limit = 8, bool $runSync = false, array $meta = []): void
     {
         try {
             $searchQuery = SearchQuery::updateOrCreate(
                 ['query' => $query],
                 [
+                    'category' => $meta['strategy'] ?? null,
                     'last_run' => now(),
                     'active' => true,
                 ]
@@ -67,18 +78,31 @@ class FetchOpportunityService
             $results = $this->serpService->search($query);
             $results = array_slice($results, 0, $limit);
 
+            Log::info('Search completed', [
+                'query' => $query,
+                'results' => count($results),
+            ]);
+
             foreach ($results as $result) {
-                if (empty($result['link'])) {
+                $link = $result['link'] ?? null;
+                $url = $this->duplicateService->normalizeUrl($link);
+                if (!$url) {
+                    continue;
+                }
+
+                if ($this->alreadyProcessed($url)) {
                     continue;
                 }
 
                 $searchResult = SearchResult::firstOrCreate(
-                    ['url' => $result['link']],
+                    ['url' => $url],
                     [
                         'query_id' => $searchQuery->id,
                         'title' => $result['title'] ?? null,
                         'snippet' => $result['snippet'] ?? null,
                         'processed' => false,
+                        'strategy' => $meta['strategy'] ?? 'web',
+                        'source_id' => $meta['source_id'] ?? null,
                     ]
                 );
 
@@ -86,20 +110,43 @@ class FetchOpportunityService
                     continue;
                 }
 
-                $job = new ExtractOpportunityJob($searchResult, $runSync);
-
                 if ($runSync) {
-                    $job->handle(
-                        app(GeminiService::class),
-                        app(CountryService::class),
-                        app(OrganizationService::class)
-                    );
+                    (new ExtractOpportunityJob($searchResult, true))
+                        ->handle(app(OpportunityPipelineService::class));
                 } else {
                     ExtractOpportunityJob::dispatch($searchResult, false);
                 }
             }
         } catch (\Exception $e) {
-            Log::error('Fetch failed ' . $e->getMessage());
+            Log::error('Fetch failed for query', [
+                'query' => $query,
+                'error' => $e->getMessage(),
+            ]);
         }
+    }
+
+    /**
+     * Skip URLs that were successfully turned into an opportunity recently,
+     * so repeat sweeps do not re-crawl the same pages. URLs that failed less
+     * than failed_url_retry_hours ago are skipped too, so dead pages are not
+     * hammered on every sweep.
+     */
+    protected function alreadyProcessed(string $url): bool
+    {
+        $ttl = now()->subDays((int) config('opportunity.processed_url_ttl_days', 7));
+        $failedRetry = now()->subHours((int) config('opportunity.failed_url_retry_hours', 24));
+
+        return ProcessedUrl::where('processed_at', '>=', $ttl)
+            ->where(function ($q) use ($url, $failedRetry) {
+                $q->where('status', 'processed')
+                    ->orWhere(function ($q2) use ($failedRetry) {
+                        $q2->where('status', 'failed')
+                            ->where('processed_at', '>=', $failedRetry);
+                    });
+            })
+            ->where(function ($q) use ($url) {
+                $q->where('url', $url)->orWhere('canonical_url', $url);
+            })
+            ->exists();
     }
 }

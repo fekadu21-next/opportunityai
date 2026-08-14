@@ -1,6 +1,19 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { GraduationCap, LogOut, User, Menu, X, Compass, Search, Briefcase, ChevronDown, Sun, Moon, Globe } from 'lucide-react';
+import {
+  GraduationCap,
+  LogOut,
+  User,
+  Menu,
+  X,
+  ChevronDown,
+  Sun,
+  Moon,
+  Globe,
+  Check,
+  ShieldCheck,
+  Compass
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { Button } from './Button';
 import { useTranslation } from 'react-i18next';
@@ -10,18 +23,43 @@ export const Navbar = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+
+  // State
   const [isOpen, setIsOpen] = useState(false);
   const [darkMode, setDarkMode] = useState(false);
+  const [langDropdownOpen, setLangDropdownOpen] = useState(false);
+  const [userDropdownOpen, setUserDropdownOpen] = useState(false);
 
+  const langRef = useRef(null);
+  const userRef = useRef(null);
+
+  // Initialize theme
   useEffect(() => {
-    // Initial theme setup
-    if (localStorage.theme === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+    if (
+      localStorage.theme === 'dark' ||
+      (!('theme' in localStorage) &&
+        window.matchMedia('(prefers-color-scheme: dark)').matches)
+    ) {
       setDarkMode(true);
       document.documentElement.classList.add('dark');
     } else {
       setDarkMode(false);
       document.documentElement.classList.remove('dark');
     }
+  }, []);
+
+  // Close dropdowns on click outside
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (langRef.current && !langRef.current.contains(event.target)) {
+        setLangDropdownOpen(false);
+      }
+      if (userRef.current && !userRef.current.contains(event.target)) {
+        setUserDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
   const toggleTheme = () => {
@@ -36,209 +74,407 @@ export const Navbar = () => {
     }
   };
 
-  const toggleLanguage = () => {
-    const newLang = i18n.language === 'en' ? 'am' : 'en';
-    i18n.changeLanguage(newLang);
-    localStorage.setItem('i18nextLng', newLang);
+  const changeLanguage = (code) => {
+    i18n.changeLanguage(code);
+    localStorage.setItem('i18nextLng', code);
+    setLangDropdownOpen(false);
   };
 
   const handleLogout = async () => {
     await logout();
     setIsOpen(false);
+    setUserDropdownOpen(false);
     navigate('/login');
   };
 
-  const isActive = (path) => location.pathname === path || location.pathname.startsWith(path + '/');
+  const isActive = (path) =>
+    location.pathname === path || location.pathname.startsWith(path + '/');
 
-  // Helper styles for navigation links
+  // Updated link styling: pure white background contrast, medium bold slate text
   const linkStyles = (path) => `
-    text-sm font-medium transition-colors duration-200 cursor-pointer
-    ${isActive(path)
-      ? 'text-blue-600 font-semibold dark:text-blue-400'
-      : 'text-slate-600 hover:text-blue-600 dark:text-slate-300 dark:hover:text-blue-400'}
+    relative py-2 text-[15px] font-medium tracking-normal transition-colors duration-200 cursor-pointer flex items-center gap-1
+    ${
+      isActive(path)
+        ? 'text-[#1F3833] dark:text-emerald-400 font-semibold'
+        : 'text-[#2C3A4E] hover:text-[#1F3833] dark:text-slate-200 dark:hover:text-white'
+    }
   `;
 
   const mobileLinkStyles = (path) => `
-    block px-3 py-2 rounded-md text-base font-medium transition-colors duration-200
-    ${isActive(path)
-      ? 'bg-blue-50 text-blue-600 font-semibold dark:bg-slate-800 dark:text-blue-400'
-      : 'text-slate-600 hover:bg-slate-50 hover:text-blue-600 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-blue-400'}
+    block px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200
+    ${
+      isActive(path)
+        ? 'bg-[#1F3833]/10 text-[#1F3833] font-semibold dark:bg-emerald-950/60 dark:text-emerald-400'
+        : 'text-[#2C3A4E] hover:bg-slate-100 hover:text-[#111827] dark:text-slate-200 dark:hover:bg-slate-800/60 dark:hover:text-white'
+    }
   `;
 
-  const Dropdown = ({ title, items, basePath }) => (
+  // Navigation Dropdown Component
+  const NavDropdown = ({ title, items, basePath }) => (
     <div className="relative group/nav">
-      <button className={`flex items-center gap-1.5 py-2 ${linkStyles(basePath)}`}>
-        {title} <ChevronDown className="h-4 w-4 text-slate-400 group-hover/nav:rotate-180 transition-transform duration-200" />
+      <button className={linkStyles(basePath)}>
+        <span>{title}</span>
+        <ChevronDown className="h-3.5 w-3.5 text-slate-400 group-hover/nav:rotate-180 transition-transform duration-200" />
       </button>
-      <div className="absolute top-full left-1/2 -translate-x-1/2 pt-2 w-48 opacity-0 pointer-events-none group-hover/nav:opacity-100 group-hover/nav:pointer-events-auto transition-all duration-200">
-        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700 rounded-xl shadow-xl p-2 flex flex-col gap-1">
-          {items.map((item, idx) => (
-            <Link
-              key={idx}
-              to={`${basePath}/${item.path}`}
-              className="px-3 py-2 text-sm font-medium text-slate-700 hover:text-blue-600 hover:bg-blue-50 dark:text-slate-300 dark:hover:text-blue-400 dark:hover:bg-slate-800 rounded-lg transition-colors"
-            >
-              {item.label}
-            </Link>
-          ))}
+
+      <div className="absolute top-full left-1/2 -translate-x-1/2 pt-2 w-52 opacity-0 pointer-events-none group-hover/nav:opacity-100 group-hover/nav:pointer-events-auto transition-all duration-200 translate-y-1 group-hover/nav:translate-y-0">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-xl p-1.5 flex flex-col gap-0.5">
+          {items.map((item, idx) => {
+            const itemPath = `${basePath}/${item.path}`;
+            const itemActive = location.pathname === itemPath;
+            return (
+              <Link
+                key={idx}
+                to={itemPath}
+                className={`px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between transition-all ${
+                  itemActive
+                    ? 'bg-[#1F3833]/10 text-[#1F3833] dark:bg-emerald-950/60 dark:text-emerald-400'
+                    : 'text-[#2C3A4E] hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800/60 hover:text-[#1F3833] dark:hover:text-emerald-400'
+                }`}
+              >
+                <span>{item.label}</span>
+                {itemActive && (
+                  <Check className="h-3.5 w-3.5 text-[#1F3833] dark:text-emerald-400" />
+                )}
+              </Link>
+            );
+          })}
         </div>
       </div>
     </div>
   );
 
+  const availableLanguages = [
+    { code: 'en', label: 'English', flag: '🇺🇸' },
+    { code: 'am', label: 'አማርኛ', flag: '🇪🇹' }
+  ];
+
+  const currentLang =
+    availableLanguages.find((l) => l.code === i18n.language) ||
+    availableLanguages[0];
+
   return (
-    <nav className="sticky top-0 z-50 w-full border-b border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md transition-colors duration-300">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="flex h-16 items-center justify-between">
-
-          {/* Left Section: Logo & Public/Primary Links */}
-          <div className="flex items-center gap-8">
-            <Link to="/" className="flex items-center gap-2 text-xl font-bold tracking-tight text-blue-600 dark:text-blue-500">
-              <GraduationCap className="h-8 w-8 stroke-[2.5]" />
-              <span>Opportunity<span className="text-slate-900 dark:text-white">AI</span></span>
+    <nav className="sticky top-0 z-50 w-full border-b border-slate-200/70 dark:border-slate-800/80 bg-white dark:bg-slate-950 transition-colors duration-300">
+      <div className="mx-auto max-w-7xl px-6 sm:px-8 lg:px-10">
+        <div className="flex h-20 items-center justify-between gap-6">
+          {/* BRAND LOGO */}
+          <div className="flex items-center">
+            <Link
+              to="/"
+              className="flex items-center gap-2.5 text-xl font-bold tracking-tight text-[#1F3833] dark:text-white group"
+            >
+              <div className="h-9 w-9 rounded-xl bg-[#1F3833] text-white flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform">
+                <GraduationCap className="h-5 w-5" />
+              </div>
+              <span className="text-[#1E293B] dark:text-white font-semibold">
+                Opportunity<span className="text-[#1F3833] dark:text-emerald-400 font-bold">AI</span>
+              </span>
             </Link>
-
-            {/* Desktop Public Navigation */}
-            <div className="hidden md:flex gap-6 items-center">
-              <Link to="/about" className={linkStyles('/about')}>{t('nav.about')}</Link>
-
-              <Dropdown
-                title={t('nav.scholarships')}
-                basePath="/scholarships"
-                items={[
-                  { label: t('nav.undergraduate'), path: 'undergraduate' },
-                  { label: t('nav.master'), path: 'master' },
-                  { label: t('nav.phd'), path: 'phd' }
-                ]}
-              />
-              <Dropdown
-                title={t('nav.internships')}
-                basePath="/internships"
-                items={[
-                  { label: t('nav.national'), path: 'national' },
-                  { label: t('nav.international'), path: 'international' }
-                ]}
-              />
-              <Dropdown
-                title={t('nav.jobs')}
-                basePath="/jobs"
-                items={[
-                  { label: t('nav.national'), path: 'national' },
-                  { label: t('nav.international'), path: 'international' }
-                ]}
-              />
-            </div>
           </div>
 
-          {/* Right Section: Desktop Action Items & Profile */}
-          <div className="hidden md:flex items-center gap-4">
+          {/* DESKTOP NAVIGATION LINKS */}
+          <div className="hidden lg:flex items-center gap-8 xl:gap-10">
+            <Link to="/about" className={linkStyles('/about')}>
+              {t('nav.about', 'About')}
+            </Link>
 
-            {/* Toggles */}
-            <div className="flex items-center gap-2 border-r border-slate-200 dark:border-slate-700 pr-4 mr-2">
-              <button onClick={toggleLanguage} className="p-2 rounded-full text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800 transition-colors flex items-center gap-1" title="Toggle Language">
-                <Globe className="h-5 w-5" />
-                <span className="text-xs font-bold uppercase">{i18n.language}</span>
+            <NavDropdown
+              title={t('nav.scholarships', 'Scholarships')}
+              basePath="/scholarships"
+              items={[
+                {
+                  label: t('nav.undergraduate', 'Undergraduate'),
+                  path: 'undergraduate'
+                },
+                { label: t('nav.master', "Master's Degree"), path: 'master' },
+                { label: t('nav.phd', 'PhD & Doctoral'), path: 'phd' }
+              ]}
+            />
+
+            <NavDropdown
+              title={t('nav.internships', 'Internships')}
+              basePath="/internships"
+              items={[
+                { label: t('nav.national', 'National'), path: 'national' },
+                {
+                  label: t('nav.international', 'International'),
+                  path: 'international'
+                }
+              ]}
+            />
+
+            <NavDropdown
+              title={t('nav.jobs', 'Jobs')}
+              basePath="/jobs"
+              items={[
+                { label: t('nav.national', 'National'), path: 'national' },
+                {
+                  label: t('nav.international', 'International'),
+                  path: 'international'
+                }
+              ]}
+            />
+          </div>
+
+          {/* RIGHT ACTIONS */}
+          <div className="hidden md:flex items-center gap-4">
+            {/* Language Dropdown Selector */}
+            <div className="relative" ref={langRef}>
+              <button
+                onClick={() => setLangDropdownOpen(!langDropdownOpen)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold text-[#2C3A4E] dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all"
+                title="Select Language"
+              >
+                <Globe className="h-4 w-4 text-[#1F3833] dark:text-emerald-400" />
+                <span className="uppercase">{currentLang.code}</span>
+                <ChevronDown
+                  className={`h-3 w-3 text-slate-400 transition-transform ${
+                    langDropdownOpen ? 'rotate-180' : ''
+                  }`}
+                />
               </button>
-              <button onClick={toggleTheme} className="p-2 rounded-full text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800 transition-colors" title="Toggle Theme">
-                {darkMode ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
-              </button>
+
+              {langDropdownOpen && (
+                <div className="absolute right-0 mt-2 w-36 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl p-1 z-50">
+                  {availableLanguages.map((lang) => (
+                    <button
+                      key={lang.code}
+                      onClick={() => changeLanguage(lang.code)}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition-colors ${
+                        i18n.language === lang.code
+                          ? 'bg-[#1F3833]/10 text-[#1F3833] dark:bg-emerald-950/60 dark:text-emerald-400 font-semibold'
+                          : 'text-[#2C3A4E] dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2">
+                        <span>{lang.flag}</span>
+                        <span>{lang.label}</span>
+                      </span>
+                      {i18n.language === lang.code && (
+                        <Check className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
+            {/* Dark Mode Switch */}
+            <button
+              onClick={toggleTheme}
+              className="p-2 rounded-full text-[#2C3A4E] dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all"
+              title="Toggle Dark Mode"
+            >
+              {darkMode ? (
+                <Sun className="h-4 w-4 text-amber-400" />
+              ) : (
+                <Moon className="h-4 w-4 text-[#2C3A4E]" />
+              )}
+            </button>
+
+            {/* User Account or Forest Green Pill Action Button */}
             {user ? (
-              <>
-                {/* Profile Badge displaying current user's name */}
-                <Link
-                  to={user.role?.name === 'Admin' ? '/admin' : '/dashboard'}
-                  className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 shadow-sm hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
+              <div className="relative" ref={userRef}>
+                <button
+                  onClick={() => setUserDropdownOpen(!userDropdownOpen)}
+                  className="flex items-center gap-2.5 px-4 py-2 rounded-full bg-[#1F3833] text-white hover:bg-[#162B27] transition-all shadow-sm"
                 >
-                  <div className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-100 dark:bg-blue-900/50 text-blue-600 dark:text-blue-400">
-                    <User className="h-3.5 w-3.5" />
+                  <div className="flex h-6 w-6 items-center justify-center rounded-full bg-white/20 text-white font-medium text-xs">
+                    {user.name ? (
+                      user.name.charAt(0).toUpperCase()
+                    ) : (
+                      <User className="h-3.5 w-3.5" />
+                    )}
                   </div>
-                  <span className="text-sm font-medium text-slate-700 dark:text-slate-200 max-w-[120px] truncate">
+                  <span className="text-xs font-medium max-w-[100px] truncate">
                     {user.name}
                   </span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 text-white/70 transition-transform ${
+                      userDropdownOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {userDropdownOpen && (
+                  <div className="absolute right-0 mt-2 w-56 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl p-2 z-50">
+                    <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800 mb-1">
+                      <p className="text-xs font-semibold text-[#1E293B] dark:text-white truncate">
+                        {user.name}
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        {user.email || 'Student Account'}
+                      </p>
+                    </div>
+
+                    <Link
+                      to={
+                        user.role?.name === 'Admin' ? '/admin' : '/dashboard'
+                      }
+                      onClick={() => setUserDropdownOpen(false)}
+                      className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-[#2C3A4E] dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                    >
+                      {user.role?.name === 'Admin' ? (
+                        <ShieldCheck className="h-4 w-4 text-[#1F3833] dark:text-emerald-400" />
+                      ) : (
+                        <Compass className="h-4 w-4 text-[#1F3833] dark:text-emerald-400" />
+                      )}
+                      <span>
+                        {user.role?.name === 'Admin'
+                          ? 'Admin Panel'
+                          : 'Dashboard'}
+                      </span>
+                    </Link>
+
+                    <button
+                      onClick={handleLogout}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 transition-colors mt-1"
+                    >
+                      <LogOut className="h-4 w-4" />
+                      <span>{t('nav.logout', 'Sign Out')}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="flex items-center gap-3">
+                <Link
+                  to="/login"
+                  className="text-xs font-medium text-[#2C3A4E] hover:text-[#1F3833] dark:text-slate-300 dark:hover:text-white px-2"
+                >
+                  {t('nav.login', 'Sign In')}
                 </Link>
 
-                {/* Action-oriented Logout */}
-                <Button variant="secondary" onClick={handleLogout} className="!px-3 !py-2 h-9 flex items-center gap-2 text-slate-600 dark:text-slate-300 hover:text-red-600 hover:bg-red-50 hover:border-red-200 dark:hover:bg-red-900/20 dark:hover:border-red-800 transition-all">
-                  <LogOut className="h-4 w-4" />
-                  <span className="text-sm font-medium">{t('nav.logout')}</span>
-                </Button>
-              </>
-            ) : (
-              <>
-                <Link to="/login">
-                  <Button variant="secondary" className="h-9 text-sm font-medium">{t('nav.login')}</Button>
-                </Link>
+                {/* FOREST GREEN PILL BUTTON MATCHING REFERENCE */}
                 <Link to="/register">
-                  <Button className="h-9 text-sm font-medium shadow-sm shadow-blue-500/10">{t('nav.signup')}</Button>
+                  <button className="h-10 px-6 rounded-full bg-[#1F3833] hover:bg-[#162B27] text-white text-xs font-medium tracking-wide transition-all shadow-sm">
+                    {t('nav.signup', "Let's Start")}
+                  </button>
                 </Link>
-              </>
+              </div>
             )}
           </div>
 
-          {/* Mobile Menu Toggle Button */}
+          {/* MOBILE TOGGLE BUTTON */}
           <div className="flex md:hidden items-center gap-2">
-            <button onClick={toggleLanguage} className="p-2 rounded-full text-slate-500 dark:text-slate-400">
-              <Globe className="h-5 w-5" />
+            <button
+              onClick={toggleTheme}
+              className="p-2 rounded-full text-[#2C3A4E] dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              {darkMode ? (
+                <Sun className="h-5 w-5 text-amber-400" />
+              ) : (
+                <Moon className="h-5 w-5" />
+              )}
             </button>
-            <button onClick={toggleTheme} className="p-2 rounded-full text-slate-500 dark:text-slate-400">
-              {darkMode ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
-            </button>
+
             <button
               onClick={() => setIsOpen(!isOpen)}
               type="button"
-              className="inline-flex items-center justify-center rounded-md p-2 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800 focus:outline-none"
+              className="p-2 rounded-xl text-[#2C3A4E] dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 focus:outline-none"
             >
-              {isOpen ? <X className="block h-6 w-6" /> : <Menu className="block h-6 w-6" />}
+              {isOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
             </button>
           </div>
         </div>
       </div>
 
-      {/* Mobile Menu Panel */}
+      {/* MOBILE MENU PANEL */}
       {isOpen && (
-        <div className="md:hidden border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900" id="mobile-menu">
-          <div className="space-y-1 px-2 pb-3 pt-2">
-            <Link to="/about" onClick={() => setIsOpen(false)} className={mobileLinkStyles('/about')}>{t('nav.about')}</Link>
-            <div className="pl-4 border-l-2 border-slate-100 dark:border-slate-800 my-2 py-1 space-y-1">
-              <p className="text-xs font-bold text-slate-400 uppercase">{t('nav.scholarships')}</p>
-              <Link to="/scholarships/undergraduate" onClick={() => setIsOpen(false)} className={mobileLinkStyles('/scholarships/undergraduate')}>{t('nav.undergraduate')}</Link>
-              <Link to="/scholarships/master" onClick={() => setIsOpen(false)} className={mobileLinkStyles('/scholarships/master')}>{t('nav.master')}</Link>
-              <Link to="/scholarships/phd" onClick={() => setIsOpen(false)} className={mobileLinkStyles('/scholarships/phd')}>{t('nav.phd')}</Link>
-            </div>
+        <div className="md:hidden border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-950 p-4 space-y-4">
+          <div className="space-y-1">
+            <Link
+              to="/about"
+              onClick={() => setIsOpen(false)}
+              className={mobileLinkStyles('/about')}
+            >
+              {t('nav.about', 'About')}
+            </Link>
 
-            <div className="my-2 border-t border-slate-100 dark:border-slate-800" />
-
-            {user ? (
-              <div className="space-y-2 px-3 pt-2">
-                <Link to={user.role?.name === 'Admin' ? '/admin' : '/dashboard'} onClick={() => setIsOpen(false)} className="block">
-                  <div className="flex items-center gap-3 py-2 px-3 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-100 dark:bg-blue-900 text-blue-600 dark:text-blue-400">
-                      <User className="h-4 w-4" />
-                    </div>
-                    <div>
-                      <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">{user.name}</p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 capitalize">{user.role?.name || 'Student'}</p>
-                    </div>
-                  </div>
+            <div className="pt-2">
+              <span className="px-4 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                {t('nav.scholarships', 'Scholarships')}
+              </span>
+              <div className="mt-1 space-y-1">
+                <Link
+                  to="/scholarships/undergraduate"
+                  onClick={() => setIsOpen(false)}
+                  className={mobileLinkStyles('/scholarships/undergraduate')}
+                >
+                  {t('nav.undergraduate', 'Undergraduate')}
                 </Link>
+                <Link
+                  to="/scholarships/master"
+                  onClick={() => setIsOpen(false)}
+                  className={mobileLinkStyles('/scholarships/master')}
+                >
+                  {t('nav.master', "Master's Degree")}
+                </Link>
+                <Link
+                  to="/scholarships/phd"
+                  onClick={() => setIsOpen(false)}
+                  className={mobileLinkStyles('/scholarships/phd')}
+                >
+                  {t('nav.phd', 'PhD Programs')}
+                </Link>
+              </div>
+            </div>
+          </div>
 
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+            <span className="text-xs font-medium text-slate-500">Language</span>
+            <div className="flex gap-2">
+              {availableLanguages.map((lang) => (
+                <button
+                  key={lang.code}
+                  onClick={() => changeLanguage(lang.code)}
+                  className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
+                    i18n.language === lang.code
+                      ? 'bg-[#1F3833] text-white'
+                      : 'bg-slate-100 dark:bg-slate-800 text-[#2C3A4E] dark:text-slate-300'
+                  }`}
+                >
+                  {lang.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+            {user ? (
+              <div className="space-y-2">
+                <div className="flex items-center gap-3 p-3 bg-slate-50 dark:bg-slate-900 rounded-xl">
+                  <div className="h-8 w-8 rounded-full bg-[#1F3833] text-white font-medium flex items-center justify-center text-xs">
+                    {user.name ? user.name.charAt(0).toUpperCase() : 'U'}
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold text-[#1E293B] dark:text-white">
+                      {user.name}
+                    </p>
+                    <p className="text-[10px] text-slate-500 capitalize">
+                      {user.role?.name || 'Student'}
+                    </p>
+                  </div>
+                </div>
                 <button
                   onClick={handleLogout}
-                  className="flex w-full items-center justify-center gap-2 rounded-md border border-red-200 bg-red-50 dark:border-red-900/50 dark:bg-red-900/20 px-4 py-2 text-sm font-medium text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition-colors"
+                  className="w-full flex items-center justify-center gap-2 py-2.5 rounded-full border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-950/30 text-xs font-medium text-red-600 dark:text-red-400"
                 >
                   <LogOut className="h-4 w-4" />
-                  {t('nav.logout')}
+                  <span>{t('nav.logout', 'Sign Out')}</span>
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-2 p-3">
-                <Link to="/login" onClick={() => setIsOpen(false)}>
-                  <Button variant="secondary" className="w-full justify-center">{t('nav.login')}</Button>
-                </Link>
+              <div className="flex flex-col gap-2 pt-2">
                 <Link to="/register" onClick={() => setIsOpen(false)}>
-                  <Button className="w-full justify-center">{t('nav.signup')}</Button>
+                  <button className="w-full h-11 rounded-full bg-[#1F3833] text-white text-xs font-medium">
+                    {t('nav.signup', "Let's Start")}
+                  </button>
+                </Link>
+                <Link to="/login" onClick={() => setIsOpen(false)}>
+                  <button className="w-full h-10 text-xs font-medium text-[#2C3A4E] dark:text-slate-300">
+                    {t('nav.login', 'Sign In')}
+                  </button>
                 </Link>
               </div>
             )}
@@ -248,3 +484,5 @@ export const Navbar = () => {
     </nav>
   );
 };
+
+export default Navbar;

@@ -51,6 +51,12 @@ class User extends Authenticatable
         return $this->hasMany(UserSkill::class);
     }
 
+    public function recommendations()
+{
+    return $this->hasMany(
+        Recommendation::class
+    );
+}
     // User created many Skills (Admin)
     public function createdSkills()
     {

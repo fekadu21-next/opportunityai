@@ -7,86 +7,102 @@ use Illuminate\Support\Facades\Log;
 
 class GeminiService
 {
-    public function extractOpportunity($content)
+    /**
+     * Send a prompt to Gemini and return the parsed JSON/text response.
+     */
+    public function generate(string $prompt, int $maxOutputTokens = 2048): ?string
     {
-        $prompt = "
-Extract opportunity data in valid JSON format ONLY. Do not include markdown code blocks or any explanation text.
-If a field can be reasonably inferred from the content, do NOT return null.
-Ensure the 'organization' field is the REAL name of the organization/company/university offering the opportunity. Do not extract terms like 'Apply Now' or 'Click Here'.
-
-Extract these exact fields:
-{
-  \"title\": \"(string or null)\",
-  \"description\": \"(string or null)\",
-  \"organization\": \"(exact organization name, or null if absolutely not found)\",
-  \"location\": \"(string or null)\",
-  \"country\": \"(string or null)\",
-  \"category\": \"(must be 'Job', 'Internship', or 'Scholarship')\",
-  \"education_level\": \"(must be 'Bachelor', 'Master', 'PhD', 'Diploma', 'Certificate', or null)\",
-  \"degree\": \"(string or null)\",
-  \"study_field\": \"(string or null)\",
-  \"funding\": \"(must be 'Fully Funded', 'Partial', 'Paid', 'Unpaid' or null)\",
-  \"location_type\": \"(must be 'Remote', 'On-site', 'Hybrid', or null)\",
-  \"deadline\": \"(YYYY-MM-DD or null)\"
-}
-
-From this content:
-$content
-";
-
         try {
-            $response = Http::post(
-                'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent?key=' . env('GEMINI_API_KEY'),
-                [
-                    "contents" => [
-                        [
-                            "parts" => [
-                                ["text" => $prompt]
+            $response = Http::timeout(config('opportunity.gemini_timeout', 45))
+                ->retry(
+                    config('opportunity.gemini_retries', 2),
+                    config('opportunity.gemini_retry_delay', 1000)
+                )
+                ->post(
+                    'https://generativelanguage.googleapis.com/v1beta/models/'
+                    . config('services.gemini.model', 'gemini-flash-lite-latest')
+                    . ':generateContent?key=' . config('services.gemini.key'),
+                    [
+                        "contents" => [
+                            [
+                                "parts" => [
+                                    ["text" => $prompt]
+                                ]
                             ]
+                        ],
+                        "generationConfig" => [
+                            "temperature" => 0.1,
+                            "maxOutputTokens" => $maxOutputTokens,
                         ]
-                    ],
-                    "generationConfig" => [
-                        "temperature" => 0.1,
                     ]
-                ]
-            );
+                );
 
-            $data = $response->json();
-            $text = $data['candidates'][0]['content']['parts'][0]['text'] ?? '';
-            
-            Log::info('Gemini Raw:', ['text' => $text, 'full_response' => $data]);
-
-            if (empty($text)) {
+            if ($response->failed()) {
+                Log::error('Gemini API request failed', [
+                    'status' => $response->status(),
+                    'body' => substr($response->body(), 0, 500),
+                ]);
                 return null;
             }
 
-            return $this->cleanJson($text);
+            $data = $response->json();
+            return $data['candidates'][0]['content']['parts'][0]['text'] ?? '';
         } catch (\Exception $e) {
-            Log::error('Gemini Extraction Error: ' . $e->getMessage());
+            Log::error('Gemini API error: ' . $e->getMessage());
             return null;
         }
     }
 
-    private function cleanJson($text)
+    /**
+     * Parse a Gemini response into a PHP array, tolerating markdown fences.
+     */
+    public function parseJson(?string $text): ?array
     {
-        if (!$text) return null;
-        
-        $text = trim($text);
-        
-        // Remove markdown block if present
-        $text = preg_replace('/```json|```/', '', $text);
-        $text = trim($text);
-        
-        // Remove trailing commas which make JSON invalid
-        $text = preg_replace('/,\s*([\]}])/m', '$1', $text);
-        
-        $decoded = json_decode($text, true);
-        
-        if (json_last_error() !== JSON_ERROR_NONE) {
-            Log::warning('JSON Decode Error: ' . json_last_error_msg(), ['text' => $text]);
+        if (empty($text)) {
             return null;
         }
-        
+
+        $text = trim($text);
+
+        // Remove markdown code block fences if present
+        $text = preg_replace('/^```(?:json)?\s*/i', '', $text);
+        $text = preg_replace('/```\s*$/', '', $text);
+        $text = trim($text);
+
+        // Remove trailing commas which make JSON invalid
+        $text = preg_replace('/,\s*([\]}])/m', '$1', $text);
+
+        $decoded = json_decode($text, true);
+
+        if (json_last_error() !== JSON_ERROR_NONE) {
+            Log::warning('Gemini JSON decode error', [
+                'error' => json_last_error_msg(),
+                'text' => substr($text, 0, 800),
+            ]);
+            return null;
+        }
+
         return $decoded;
+    }
+
+    /**
+     * Convenience: prompt Gemini and return a decoded JSON array.
+     */
+    public function generateJson(string $prompt, int $maxOutputTokens = 2048): ?array
+    {
+        return $this->parseJson($this->generate($prompt, $maxOutputTokens));
+    }
+
+    /**
+     * @deprecated Replaced by structured extraction in OpportunityExtractionService.
+     */
+    public function extractOpportunity($content)
+    {
+        return null;
+    }
+
+    private function cleanJson($text)
+    {
+        return $this->parseJson($text);
     }
 }

@@ -1,16 +1,23 @@
 <?php
 
 use Illuminate\Support\Facades\Schedule;
-use App\Services\FetchOpportunityService;
-use App\Models\Opportunity;
 
-Schedule::call(function () {
-    app(FetchOpportunityService::class)->run();
-})->cron('0 */8 * * *');
+/*
+|--------------------------------------------------------------------------
+| Opportunity discovery & monitoring schedule
+|--------------------------------------------------------------------------
+*/
 
-// CLEANUP JOB: Run daily to expire old opportunities
+// Periodic automatic discovery (every 6 hours)
+Schedule::command('opportunities:discover')->everySixHours()->withoutOverlapping();
+
+// Active opportunity monitoring: deadlines, official URLs, application URLs
+Schedule::command('opportunities:monitor')->daily()->withoutOverlapping();
+
+// Stale opportunity revalidation (historical safety net)
 Schedule::call(function () {
-    Opportunity::where('deadline', '<', now()->toDateString())
-               ->where('status', 'active')
-               ->update(['status' => 'expired']);
-})->daily();
+    $expired = \App\Models\Opportunity::where('deadline', '<', now()->toDateString())
+        ->where('status', 'active')
+        ->update(['status' => 'expired', 'deadline_status' => 'expired', 'last_checked_at' => now()]);
+    \Illuminate\Support\Facades\Log::info('Stale opportunity cleanup', ['updated' => $expired]);
+})->hourly();

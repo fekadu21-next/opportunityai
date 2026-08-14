@@ -1,9 +1,31 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
-import { Search, MapPin, ExternalLink, GraduationCap, Briefcase, Globe2, Banknote, Calendar, Activity, CheckCircle2 } from 'lucide-react';
+import {
+  Search,
+  MapPin,
+  ExternalLink,
+  GraduationCap,
+  Briefcase,
+  Globe2,
+  Banknote,
+  Calendar,
+  CheckCircle2,
+  Sparkles,
+  Filter,
+  X,
+  Bookmark,
+  Share2,
+  Clock,
+  ChevronRight,
+  Zap,
+  Building2,
+  Info,
+  Tag,
+  Loader2,
+  ShieldCheck
+} from 'lucide-react';
 import api from '../lib/axios';
-
-import { AuthProvider, useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/AuthContext';
 
 const CATEGORY_LABELS = {
   scholarships: 'Scholarships',
@@ -13,15 +35,25 @@ const CATEGORY_LABELS = {
 
 const TYPE_LABELS = {
   undergraduate: 'Undergraduate',
-  master: "Master's",
-  phd: 'PhD',
+  master: "Master's Degree",
+  phd: 'PhD & Doctoral',
   national: 'National (Ethiopia)',
   international: 'International (Abroad)',
 };
 
+// Preset search examples for quick filtering
+const SEARCH_EXAMPLES = [
+  'Full Stack Development jobs in canada',
+  'Fully Funded Scholarship in netherland',
+  'Software Engineering Internships',
+  'Remote React Developement jobs',
+  'Data Science internships abroad',
+  'Masters Degree scholarships in europe'
+];
+
 export const OpportunityList = () => {
   const { category, type } = useParams();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const q = searchParams.get('q');
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -29,11 +61,14 @@ export const OpportunityList = () => {
   const [searchQuery, setSearchQuery] = useState(q || '');
   const [opportunities, setOpportunities] = useState([]);
   const [appliedIds, setAppliedIds] = useState(new Set());
+  const [savedIds, setSavedIds] = useState(new Set());
   const [loading, setLoading] = useState(true);
+  const [copiedId, setCopiedId] = useState(null);
+  const [searchMessage, setSearchMessage] = useState('');
 
   const handleDetailClick = (id) => {
     if (!user) {
-      alert('Please login to view opportunity details.');
+      alert('Please log in to view full opportunity details.');
       navigate('/login');
       return;
     }
@@ -52,7 +87,7 @@ export const OpportunityList = () => {
     if (catLabel) {
       return catLabel;
     }
-    return 'All Opportunities';
+    return 'Explore Opportunities';
   }, [searchQuery, q, category, type]);
 
   useEffect(() => {
@@ -63,8 +98,12 @@ export const OpportunityList = () => {
     }
   }, [category, type, q]);
 
-  const fetchOpportunities = async (searchText) => {
-    setLoading(true);
+  const fetchOpportunities = async (searchText, options = {}) => {
+    const { background = false } = options;
+    if (!background) {
+      setLoading(true);
+      setSearchMessage('');
+    }
     try {
       const params = new URLSearchParams();
       if (searchText) {
@@ -80,32 +119,112 @@ export const OpportunityList = () => {
       if (params.toString()) {
         const response = await api.get(`/search?${params.toString()}`);
         setOpportunities(response.data.data || []);
+        if (response.data.searching_sources) {
+          setSearchMessage(response.data.message || 'Searching additional sources...');
+        } else if (background) {
+          setSearchMessage('');
+        }
       } else {
         const response = await api.get('/opportunities');
         setOpportunities(response.data || []);
       }
+      // ✅ Correct
     } catch (error) {
       console.error('Failed to fetch opportunities', error);
       setOpportunities([]);
     } finally {
-      setLoading(false);
+      if (!background) {
+        setLoading(false);
+      }
     }
   };
+
+  // While web discovery is running, poll until the backend reports the
+  // newly discovered results are ready, then combine them automatically.
+  const pollInFlightRef = useRef(false);
+  const pollCountRef = useRef(0);
+
+  useEffect(() => {
+    if (!searchMessage) {
+      pollCountRef.current = 0;
+      return undefined;
+    }
+
+    const id = setInterval(async () => {
+      if (pollInFlightRef.current || pollCountRef.current >= 10) return;
+      pollInFlightRef.current = true;
+      pollCountRef.current += 1;
+      try {
+        await fetchOpportunities(q || '', { background: true });
+      } finally {
+        pollInFlightRef.current = false;
+      }
+    }, 12000);
+
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchMessage, q, category, type]);
 
   useEffect(() => {
     fetchOpportunities(q || '');
   }, [category, type, q]);
 
-  const handleSearch = async (e) => {
+  const executeSearch = (queryText) => {
+    const trimmed = queryText.trim();
+    setSearchQuery(trimmed);
+    setSearchParams(trimmed ? { q: trimmed } : {});
+    fetchOpportunities(trimmed);
+  };
+
+  const handleSearch = (e) => {
     e.preventDefault();
-    if (!searchQuery.trim()) return;
-    await fetchOpportunities(searchQuery.trim());
+    executeSearch(searchQuery);
+  };
+
+  const handlePresetClick = (example) => {
+    setSearchQuery(example);
+    executeSearch(example);
+  };
+
+  const clearSearch = () => {
+    setSearchQuery('');
+    setSearchParams({});
+    fetchOpportunities('');
+  };
+
+  const toggleSaveOpportunity = (id, e) => {
+    e.stopPropagation();
+    setSavedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  };
+
+  const handleShare = (id, title, e) => {
+    e.stopPropagation();
+    const shareUrl = `${window.location.origin}/opportunity/${id}`;
+    if (navigator.share) {
+      navigator.share({
+        title: title,
+        url: shareUrl,
+      }).catch(() => { });
+    } else {
+      navigator.clipboard.writeText(shareUrl);
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(null), 2000);
+    }
   };
 
   const resolveApplyUrl = (opportunity) =>
     opportunity.apply_url || opportunity.official_url || opportunity.source_url;
 
-  const handleApply = async (opportunity) => {
+  const handleApply = async (opportunity, e) => {
+    e.stopPropagation();
     if (appliedIds.has(opportunity.id)) return;
 
     const publicUrl = resolveApplyUrl(opportunity);
@@ -118,7 +237,7 @@ export const OpportunityList = () => {
       if (url) {
         window.open(url, '_blank', 'noopener,noreferrer');
       } else {
-        alert('No application URL provided for this opportunity.');
+        alert('No application link provided for this opportunity.');
       }
     } catch (error) {
       console.error('Failed to track application', error);
@@ -133,6 +252,14 @@ export const OpportunityList = () => {
     }
   };
 
+  const getCategoryBadgeStyle = (catName) => {
+    if (!catName) return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+    const n = catName.toLowerCase();
+    if (n.includes('scholarship')) return 'bg-amber-50 text-amber-700 border-amber-200';
+    if (n.includes('job')) return 'bg-cyan-50 text-cyan-700 border-cyan-200';
+    return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+  };
+
   const getIcon = (catName) => {
     if (!catName) return Globe2;
     const n = catName.toLowerCase();
@@ -142,137 +269,415 @@ export const OpportunityList = () => {
   };
 
   const formatDeadline = (deadline) => {
-    if (!deadline) return 'Open';
+    if (!deadline) return { text: 'Always Open', isUrgent: false };
     const d = typeof deadline === 'string' ? deadline.split('T')[0] : deadline;
-    return d;
+    const targetDate = new Date(d);
+    const today = new Date();
+    const diffTime = targetDate - today;
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+
+    let isUrgent = diffDays > 0 && diffDays <= 14;
+    return { text: d, daysLeft: diffDays, isUrgent };
   };
 
-  return (
-    <div className="min-h-screen bg-slate-50/50 py-12 px-4 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-5xl">
+  const eligibilityLabel = (status) => ({
+    eligible: 'Open to Ethiopians',
+    potentially_eligible: 'Likely open to Ethiopians',
+    not_eligible: 'Not open to Ethiopians',
+    unknown: 'Eligibility unknown',
+  }[status] || 'Eligibility unknown');
 
-        <div className="mb-10 text-center">
-          <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-5xl mb-4">
-            {pageTitle}
+  const verificationLabel = (status) => ({
+    verified: 'Verified',
+    trusted: 'Trusted source',
+    needs_verification: 'Pending verification',
+    suspicious: 'Suspicious',
+  }[status] || status);
+
+  const eligibilityBadgeStyle = (status) => ({
+    eligible: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    potentially_eligible: 'bg-amber-50 text-amber-700 border-amber-200',
+    not_eligible: 'bg-red-50 text-red-700 border-red-200',
+    unknown: 'bg-slate-100 text-slate-600 border-slate-200',
+  }[status] || 'bg-slate-100 text-slate-600 border-slate-200');
+
+  return (
+    <div className="min-h-screen bg-slate-50/60 text-slate-800 font-sans relative overflow-hidden pb-20">
+
+      {/* SOFT LIGHT BACKGROUND ACCENTS */}
+      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-7xl h-[450px] pointer-events-none opacity-60">
+        <div className="absolute top-[-80px] left-[10%] w-[400px] h-[400px] bg-emerald-200/50 rounded-full blur-[120px]" />
+        <div className="absolute top-[40px] right-[10%] w-[380px] h-[380px] bg-teal-200/40 rounded-full blur-[110px]" />
+      </div>
+
+      {/* LIGHT GRID PATTERN */}
+      <div className="absolute inset-0 bg-[linear-gradient(to_right,#e2e8f080_1px,transparent_1px),linear-gradient(to_bottom,#e2e8f080_1px,transparent_1px)] bg-[size:3rem_3rem] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)] pointer-events-none" />
+
+      <div className="relative mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pt-8">
+
+        {/* HERO HEADER */}
+        <div className="text-center pt-4 pb-8 relative z-10">
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-100/80 text-emerald-800 text-xs font-semibold mb-5 border border-emerald-300/60 shadow-sm">
+            <Sparkles className="h-4 w-4 text-emerald-600 animate-pulse" />
+            <span className="tracking-wide uppercase text-[11px]">AI-Powered Career Portal</span>
+          </div>
+
+          <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight text-slate-900 mb-4">
+            {pageTitle.includes('"') ? (
+              pageTitle
+            ) : (
+              <>
+                Unlock Your Next <span className="bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-500 bg-clip-text text-transparent">{pageTitle}</span>
+              </>
+            )}
           </h1>
-          <p className="text-lg text-slate-500 max-w-2xl mx-auto">
-            Discover and apply for top-tier opportunities curated specifically for your profile.
+
+          <p className="text-base sm:text-lg text-slate-600 max-w-2xl mx-auto font-normal leading-relaxed">
+            Discover fully funded scholarships, global tech internships, and high-impact career positions tailored specifically for your profile.
           </p>
+
+          {/* QUICK STATS */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-w-2xl mx-auto mt-7 p-3 rounded-2xl bg-white border border-slate-200 shadow-sm">
+            <div className="flex items-center justify-center gap-2 py-1">
+              <Zap className="h-4 w-4 text-emerald-600" />
+              <span className="text-xs text-slate-600"><strong className="text-slate-900 font-bold">100%</strong> Verified</span>
+            </div>
+            <div className="flex items-center justify-center gap-2 py-1">
+              <Zap className="h-4 w-4 text-amber-500" />
+              <span className="text-xs text-slate-600"><strong className="text-slate-900 font-bold">Direct</strong> Application</span>
+            </div>
+            <div className="col-span-2 sm:col-span-1 flex items-center justify-center gap-2 py-1">
+              <Globe2 className="h-4 w-4 text-cyan-600" />
+              <span className="text-xs text-slate-600"><strong className="text-slate-900 font-bold">Global</strong> Scope</span>
+            </div>
+          </div>
         </div>
 
-        <form onSubmit={handleSearch} className="relative max-w-2xl mx-auto mb-12 flex items-center">
-          <div className="relative flex-1">
-            <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-              <Search className="h-5 w-5 text-slate-400" />
-            </div>
-            <input
-              type="text"
-              className="block w-full pl-12 pr-4 py-4 rounded-2xl border-0 ring-1 ring-inset ring-slate-200 bg-white shadow-sm focus:ring-2 focus:ring-inset focus:ring-blue-600 text-slate-900 placeholder:text-slate-400 text-base font-medium transition-all"
-              placeholder="Search for jobs, internships, scholarships..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-          </div>
-          <button type="submit" className="ml-3 inline-flex items-center gap-2 px-6 py-4 rounded-2xl bg-blue-600 text-white font-medium hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-all shadow-sm">
-            <Search className="h-5 w-5" />
-            Search
-          </button>
-        </form>
+        {/* SEARCH BAR & EXAMPLES */}
+        <div className="max-w-3xl mx-auto mb-10 relative z-10">
+          <form onSubmit={handleSearch} className="relative">
+            <div className="relative flex items-center rounded-2xl bg-white shadow-xl shadow-slate-200/60 border border-slate-200 p-2 transition-all focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10">
 
-        {loading ? (
-          <div className="text-center py-20 bg-white rounded-3xl border border-blue-200 border-dashed shadow-sm">
-            <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-blue-50 mb-4">
-              <Activity className="h-8 w-8 text-blue-500 animate-spin" />
+              <button
+                type="submit"
+                title="Click to search"
+                className="pl-4 text-slate-400 hover:text-emerald-600 transition-colors cursor-pointer"
+              >
+                <Search className="h-5 w-5" />
+              </button>
+
+              <input
+                type="text"
+                className="w-full bg-transparent pl-3 pr-8 py-3 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none"
+                placeholder="Search by role, framework, country, or university..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={clearSearch}
+                  className="p-1.5 mr-1 text-slate-400 hover:text-slate-700 rounded-full transition-colors"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+
+              <button
+                type="submit"
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold tracking-wide transition-all shadow-md shadow-emerald-600/20 active:scale-95 shrink-0"
+              >
+                <span>Search</span>
+                <ChevronRight className="h-4 w-4" />
+              </button>
             </div>
-            <h3 className="text-lg font-bold text-slate-900">Loading Opportunities...</h3>
-            <p className="text-slate-500 mt-1">Please wait while we fetch the best matches for you.</p>
+          </form>
+
+          {/* SEARCH SUGGESTIONS & ROUTE BADGES */}
+          <div className="mt-4 px-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs font-semibold text-slate-500 flex items-center gap-1 shrink-0">
+                <Tag className="h-3.5 w-3.5 text-emerald-600" /> Popular Searches:
+              </span>
+              {SEARCH_EXAMPLES.map((example) => (
+                <button
+                  key={example}
+                  type="button"
+                  onClick={() => handlePresetClick(example)}
+                  className={`px-3 py-1 rounded-lg text-xs font-medium transition-all shrink-0 border ${searchQuery.toLowerCase() === example.toLowerCase()
+                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/30 font-bold'
+                    : 'bg-white hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 border-slate-200 hover:border-emerald-300'
+                    }`}
+                >
+                  {example}
+                </button>
+              ))}
+            </div>
+
+            {/* ROUTE BADGES */}
+            {(category || type) && (
+              <div className="flex items-center gap-2 mt-3 pt-2 border-t border-slate-200/60">
+                {category && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-800 text-xs font-semibold border border-emerald-200">
+                    <Filter className="h-3 w-3 text-emerald-600" />
+                    {CATEGORY_LABELS[category] || category}
+                  </span>
+                )}
+                {type && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-800 text-xs font-semibold border border-emerald-200">
+                    {TYPE_LABELS[type] || type}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* WEB DISCOVERY LOADING STATE */}
+        {searchMessage && (
+          <div className="max-w-5xl mx-auto mb-6">
+            <div className="flex items-center gap-2.5 px-4 py-3 rounded-xl bg-teal-50 border border-teal-200 text-teal-800 text-xs font-semibold">
+              <Loader2 className="h-4 w-4 animate-spin text-teal-600" />
+              <span>{searchMessage}</span>
+            </div>
+          </div>
+        )}
+
+        {/* LOADING SKELETON */}
+        {loading ? (
+          <div className="space-y-4 max-w-5xl mx-auto">
+            {[1, 2, 3].map((n) => (
+              <div
+                key={n}
+                className="bg-white rounded-2xl border border-slate-200 p-6 animate-pulse flex flex-col md:flex-row gap-6 items-start shadow-sm"
+              >
+                <div className="h-16 w-16 rounded-2xl bg-slate-100 shrink-0" />
+                <div className="flex-1 w-full space-y-3">
+                  <div className="h-6 bg-slate-100 rounded-lg w-2/3" />
+                  <div className="h-4 bg-slate-100 rounded-lg w-1/3" />
+                  <div className="h-12 bg-slate-100 rounded-lg w-full" />
+                  <div className="flex gap-4 pt-2">
+                    <div className="h-4 bg-slate-100 rounded w-24" />
+                    <div className="h-4 bg-slate-100 rounded w-24" />
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
         ) : opportunities.length === 0 ? (
-          <div className="text-center py-20 bg-white rounded-3xl border border-slate-200 border-dashed">
-            <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-slate-100 mb-4">
-              <Search className="h-8 w-8 text-slate-400" />
+          /* EMPTY STATE */
+          <div className="text-center py-16 px-6 bg-white rounded-3xl border border-slate-200 max-w-2xl mx-auto shadow-md">
+            <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-100 mb-4">
+              <Search className="h-8 w-8" />
             </div>
-            <h3 className="text-lg font-bold text-slate-900">No opportunities found</h3>
-            <p className="text-slate-500 mt-1">Try adjusting your search criteria or check back later.</p>
+            <h3 className="text-lg font-bold text-slate-900 mb-1">No matching opportunities found</h3>
+            <p className="text-sm text-slate-500 max-w-md mx-auto leading-relaxed">
+              We couldn't find any results matching your search query. Try searching with different keywords or click one of the popular search terms above.
+            </p>
+            <button
+              onClick={clearSearch}
+              className="mt-6 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold border border-emerald-200 transition-all"
+            >
+              Reset Search
+            </button>
           </div>
         ) : (
-          <div className="grid gap-6">
+          /* LIST OF OPPORTUNITIES */
+          <div className="space-y-4 max-w-5xl mx-auto relative z-10">
+
+            <div className="flex items-center justify-between px-2 mb-2 text-xs text-slate-500 font-medium">
+              <span>Showing <strong className="text-emerald-700 font-bold">{opportunities.length}</strong> available listings</span>
+              <span className="flex items-center gap-1"><Clock className="h-3.5 w-3.5" /> Real-time feed</span>
+            </div>
+
             {opportunities.map((item) => {
               const Icon = getIcon(item.category?.name);
               const isApplied = appliedIds.has(item.id);
+              const isSaved = savedIds.has(item.id);
+              const deadlineInfo = formatDeadline(item.deadline);
+              const badgeClass = getCategoryBadgeStyle(item.category?.name);
 
               return (
-                <div key={item.id} className={`bg-white rounded-2xl border ${isApplied ? 'border-emerald-200' : 'border-slate-200'} p-6 sm:p-8 shadow-sm hover:shadow-md transition-shadow group relative overflow-hidden`}>
-                  <div className="absolute top-0 right-0 p-4 opacity-100 z-10 flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleDetailClick(item.id)}
-                      className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-3 py-1.5 rounded-md shadow-sm transition-all cursor-pointer"
-                    >
-                      Show Detail
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleApply(item)}
-                      disabled={isApplied}
-                      className={`inline-flex items-center gap-1.5 text-xs font-bold text-white px-3 py-1.5 rounded-md shadow-sm transition-all cursor-pointer ${isApplied ? 'bg-emerald-500 cursor-default opacity-80' : 'bg-blue-600 hover:bg-blue-700'}`}
-                    >
-                      {isApplied ? (
-                        <>Applied <CheckCircle2 className="h-3.5 w-3.5" /></>
-                      ) : (
-                        <>Apply Now <ExternalLink className="h-3 w-3" /></>
-                      )}
-                    </button>
-                  </div>
+                <div
+                  key={item.id}
+                  onClick={() => handleDetailClick(item.id)}
+                  className={`group relative bg-white hover:bg-slate-50/80 rounded-2xl border transition-all duration-300 p-6 sm:p-7 shadow-sm hover:shadow-xl hover:shadow-slate-200/50 hover:-translate-y-0.5 cursor-pointer overflow-hidden ${isApplied
+                    ? 'border-emerald-400 bg-emerald-50/20'
+                    : 'border-slate-200 hover:border-emerald-300'
+                    }`}
+                >
+                  <div className="flex flex-col md:flex-row gap-6 items-start relative z-10">
 
-                  <div className="flex flex-col sm:flex-row gap-6 items-start mt-4 sm:mt-0">
-                    <div className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl ${isApplied ? 'bg-emerald-50 text-emerald-600 border border-emerald-100' : 'bg-blue-50 text-blue-600 border border-blue-100'}`}>
-                      <Icon className="h-8 w-8 stroke-[2]" />
+                    {/* CATEGORY ICON */}
+                    <div
+                      className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border transition-transform duration-300 group-hover:scale-105 shadow-sm ${isApplied
+                        ? 'bg-emerald-100 border-emerald-300 text-emerald-800'
+                        : 'bg-emerald-50/80 border-emerald-200 text-emerald-600'
+                        }`}
+                    >
+                      <Icon className="h-8 w-8 stroke-[1.75]" />
                     </div>
-                    <div className="flex-1">
-                      <h3 className="text-xl font-bold text-slate-900 mb-2 pr-24 leading-snug">
-                        {item.title}
-                      </h3>
-                      {item.organization?.name && item.organization.name !== 'Unknown Organization' && (
-                        <p className="text-sm font-semibold text-slate-500 mb-3">
-                          {item.organization.name}
-                        </p>
-                      )}
 
+                    {/* MAIN CONTENT AREA */}
+                    <div className="flex-1 w-full">
+
+                      {/* BADGES & UTILITY ACTIONS */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className={`px-3 py-0.5 rounded-md text-[11px] font-bold border uppercase tracking-wider ${badgeClass}`}>
+                            {item.category?.name || 'General'}
+                          </span>
+
+                          {item.degree && (
+                            <span className="px-2.5 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 text-slate-700 border border-slate-200 flex items-center gap-1">
+                              <GraduationCap className="h-3 w-3 text-emerald-600" />
+                              {item.degree}
+                            </span>
+                          )}
+
+                          {item.location_type && (
+                            <span className="px-2.5 py-0.5 rounded-md text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              {item.location_type}
+                            </span>
+                          )}
+                        </div>
+
+                        {/* BOOKMARK & SHARE */}
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            title="Save Opportunity"
+                            onClick={(e) => toggleSaveOpportunity(item.id, e)}
+                            className={`p-2 rounded-xl transition-all ${isSaved
+                              ? 'bg-amber-100 text-amber-700 border border-amber-300'
+                              : 'text-slate-400 hover:text-slate-700 hover:bg-slate-100'
+                              }`}
+                          >
+                            <Bookmark className={`h-4 w-4 ${isSaved ? 'fill-amber-500' : ''}`} />
+                          </button>
+
+                          <button
+                            type="button"
+                            title="Share Opportunity"
+                            onClick={(e) => handleShare(item.id, item.title, e)}
+                            className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-all relative"
+                          >
+                            <Share2 className="h-4 w-4" />
+                            {copiedId === item.id && (
+                              <span className="absolute -top-8 left-1/2 -translate-x-1/2 bg-slate-900 text-white font-bold text-[10px] px-2 py-0.5 rounded shadow-md">
+                                Copied!
+                              </span>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* TITLE & ORGANIZATION */}
+                      <div className="mb-3">
+                        <h3 className="text-xl font-bold text-slate-900 group-hover:text-emerald-700 transition-colors leading-snug">
+                          {item.title}
+                        </h3>
+                        {item.organization?.name && item.organization.name !== 'Unknown Organization' && (
+                          <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500 mt-1">
+                            <Building2 className="h-3.5 w-3.5 text-slate-400" />
+                            <span>{item.organization.name}</span>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* DESCRIPTION */}
                       {item.description && (
-                        <p className="text-sm text-slate-600 mb-4 line-clamp-3 leading-relaxed">
+                        <p className="text-xs sm:text-sm text-slate-600 mb-5 line-clamp-2 leading-relaxed font-normal">
                           {item.description}
                         </p>
                       )}
 
-                      <div className="flex flex-wrap gap-x-6 gap-y-3">
-                        <div className="flex items-center gap-2 text-sm text-slate-600">
-                          <MapPin className="h-4 w-4 text-slate-400" />
-                          <span className="font-medium">{item.country?.name || 'Worldwide'}</span>
-                          {item.location_type && (
-                            <span className="text-slate-400">({item.location_type})</span>
+                      {/* FOOTER & METADATA */}
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-3 border-t border-slate-100">
+
+                        <div className="flex flex-wrap items-center gap-y-2 gap-x-4 text-xs text-slate-500">
+                          <div className="flex items-center gap-1.5">
+                            <MapPin className="h-3.5 w-3.5 text-emerald-600" />
+                            <span className="text-slate-700 font-medium">{item.country?.name || 'Worldwide'}</span>
+                          </div>
+
+                          {(item.funding || item.salary) && (
+                            <div className="flex items-center gap-1.5 text-emerald-700 font-semibold">
+                              <Banknote className="h-3.5 w-3.5" />
+                              <span>{item.funding || item.salary}</span>
+                            </div>
                           )}
-                        </div>
-                        <div className="flex items-center gap-2 text-sm text-slate-600">
-                          <Banknote className="h-4 w-4 text-emerald-500" />
-                          <span className="font-medium">{item.category?.name || 'Opportunity'}</span>
-                        </div>
-                        {item.degree && (
-                          <div className="flex items-center gap-2 text-sm text-slate-600">
-                            <GraduationCap className="h-4 w-4 text-indigo-500" />
-                            <span className="font-medium">{item.degree}</span>
+
+                          {item.study_field && (
+                            <span className="px-2.5 py-0.5 rounded-md text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">
+                              {item.study_field}
+                            </span>
+                          )}
+
+                          <div className={`flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-semibold border ${eligibilityBadgeStyle(item.ethiopian_eligibility)}`}>
+                            <Globe2 className="h-3 w-3" />
+                            <span>{eligibilityLabel(item.ethiopian_eligibility)}</span>
                           </div>
-                        )}
-                        {(item.funding || item.salary) && (
-                          <div className="flex items-center gap-2 text-sm text-slate-600">
-                            <span className="font-medium">{item.funding || item.salary}</span>
+
+                          {item.verification_status && (
+                            <span className="px-2.5 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200 flex items-center gap-1">
+                              <ShieldCheck className="h-3 w-3" />
+                              {verificationLabel(item.verification_status)}
+                            </span>
+                          )}
+
+                          <div className={`flex items-center gap-1.5 font-medium ${deadlineInfo.isUrgent ? 'text-amber-700 font-semibold' : 'text-slate-500'
+                            }`}>
+                            <Calendar className="h-3.5 w-3.5" />
+                            <span>Deadline: {deadlineInfo.text}</span>
+                            {deadlineInfo.isUrgent && (
+                              <span className="px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 text-[10px] font-bold border border-amber-200">
+                                Closing Soon
+                              </span>
+                            )}
                           </div>
-                        )}
-                        <div className="flex items-center gap-2 text-sm text-slate-600">
-                          <Calendar className="h-4 w-4 text-orange-500" />
-                          <span className="font-medium">Deadline: {formatDeadline(item.deadline)}</span>
                         </div>
+
+                        {/* CTAS */}
+                        <div className="flex items-center gap-2.5 shrink-0 self-end sm:self-auto">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDetailClick(item.id);
+                            }}
+                            className="inline-flex items-center gap-1 text-xs font-bold text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 border border-slate-200 px-4 py-2 rounded-xl transition-all"
+                          >
+                            <Info className="h-3.5 w-3.5 text-emerald-600" />
+                            <span>Details</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={(e) => handleApply(item, e)}
+                            disabled={isApplied}
+                            className={`inline-flex items-center gap-1.5 text-xs font-bold px-5 py-2 rounded-xl transition-all shadow-sm ${isApplied
+                              ? 'bg-emerald-100 text-emerald-800 border border-emerald-300 cursor-default'
+                              : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-600/20 active:scale-95'
+                              }`}
+                          >
+                            {isApplied ? (
+                              <>
+                                <span>Applied</span>
+                                <CheckCircle2 className="h-4 w-4 text-emerald-700" />
+                              </>
+                            ) : (
+                              <>
+                                <span>Apply Officially</span>
+                                <ExternalLink className="h-3.5 w-3.5 stroke-[2.5]" />
+                              </>
+                            )}
+                          </button>
+                        </div>
+
                       </div>
+
                     </div>
                   </div>
                 </div>
@@ -280,7 +685,10 @@ export const OpportunityList = () => {
             })}
           </div>
         )}
+
       </div>
     </div>
   );
 };
+
+export default OpportunityList;
