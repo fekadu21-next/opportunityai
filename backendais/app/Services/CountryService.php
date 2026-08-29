@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Country;
+use Illuminate\Support\Facades\DB;
 
 class CountryService
 {
@@ -31,7 +32,7 @@ class CountryService
         $mappedName = $this->mappings[$cleanName] ?? trim($name);
 
         // Exact match
-        $country = Country::where('name', 'ILIKE', $mappedName)->first();
+        $country = Country::where('name', $this->likeOperator(), $mappedName)->first();
         if ($country) {
             return $country->id;
         }
@@ -53,5 +54,10 @@ if ($country) {
 }
 
         return null;
+    }
+
+    protected function likeOperator(): string
+    {
+        return DB::connection()->getDriverName() === 'pgsql' ? 'ILIKE' : 'like';
     }
 }

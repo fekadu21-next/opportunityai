@@ -20,6 +20,7 @@ Route::get('/skills', [SkillController::class, 'index']); // Public/User readabl
 Route::get('/search', [OpportunitySearchController::class, 'index']); // AI-powered search
 Route::get('/opportunities', [OpportunityController::class, 'index']); // Get all dynamic opportunities
 Route::get('/opportunities/{opportunity}', [OpportunityController::class, 'show']); // Get single opportunity details
+Route::get('/opportunities/{opportunity}/similar', [OpportunityController::class, 'similar']); // Similar opportunities
 
 Route::middleware('auth:sanctum')->group(function(){
     Route::post('/recommendations/generate',[RecommendationController::class,'generate']);

@@ -68,4 +68,37 @@ return [
 
     // Secret used to create the sync token when the search endpoint triggers discovery
     'sync_secret' => env('OPPORTUNITY_SYNC_SECRET', ''),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Semantic Search Configuration
+    |--------------------------------------------------------------------------
+    |
+    | Configuration for embedding-based semantic search with pgvector
+    | Using Google Gemini free embedding API
+    |
+    */
+
+    // Enable/disable semantic search
+    'semantic_search_enabled' => (bool) env('OPPORTUNITY_SEMANTIC_SEARCH_ENABLED', true),
+
+    // Minimum similarity threshold for vector search (0.0 to 1.0)
+    'min_similarity_threshold' => (float) env('OPPORTUNITY_MIN_SIMILARITY', 0.7),
+
+    // Hybrid search weights (must sum to 1.0)
+    'search_weights' => [
+        'semantic' => (float) env('OPPORTUNITY_SEMANTIC_WEIGHT', 0.7),
+        'keyword' => (float) env('OPPORTUNITY_KEYWORD_WEIGHT', 0.2),
+        'freshness' => (float) env('OPPORTUNITY_FRESHNESS_WEIGHT', 0.1),
+    ],
+
+    // Embedding generation settings
+    'embedding_batch_size' => (int) env('OPPORTUNITY_EMBEDDING_BATCH_SIZE', 10),
+    'embedding_cache_ttl' => (int) env('OPPORTUNITY_EMBEDDING_CACHE_TTL', 3600),
+    'query_embedding_cache_ttl' => (int) env('OPPORTUNITY_QUERY_EMBEDDING_CACHE_TTL', 1800),
+    'vector_candidate_limit' => (int) env('OPPORTUNITY_VECTOR_CANDIDATE_LIMIT', 50),
+    'duplicate_similarity_threshold' => (float) env('OPPORTUNITY_DUPLICATE_SIMILARITY', 0.92),
+
+    // Fallback to keyword search if embedding API fails
+    'enable_keyword_fallback' => (bool) env('OPPORTUNITY_KEYWORD_FALLBACK', true),
 ];

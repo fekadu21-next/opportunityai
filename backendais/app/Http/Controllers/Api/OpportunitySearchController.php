@@ -25,7 +25,17 @@ class OpportunitySearchController extends Controller
             ]);
         }
 
-        $payload = $this->searchService->search($queryStr, $contextCategory, $contextType);
+        $extraFilters = [
+            'country_scope' => $request->query('location') ?: $request->query('country'),
+            'location_type' => $request->query('remote') !== null
+                ? (filter_var($request->query('remote'), FILTER_VALIDATE_BOOLEAN) ? 'Remote' : null)
+                : ($request->query('location_type') ?: null),
+            'organization' => $request->query('organization'),
+            'city' => $request->query('city'),
+            'deadline_before' => $request->query('deadline'),
+        ];
+
+        $payload = $this->searchService->search($queryStr, $contextCategory, $contextType, 20, $extraFilters);
 
         return response()->json($payload);
     }

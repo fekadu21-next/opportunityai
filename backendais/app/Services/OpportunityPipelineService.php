@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Helpers\ExtractionHelper;
+use App\Jobs\GenerateOpportunityEmbedding;
 use App\Models\Category;
 use App\Models\Opportunity;
 use App\Models\ProcessedUrl;
@@ -154,7 +155,8 @@ class OpportunityPipelineService
         ?string $searchTitle,
         ?string $searchSnippet
     ): Opportunity {
-        $type = $this->extractionService->normalizeOpportunityType($data['opportunity_type'] ?? null) ?? 'Job';
+        $rawType = $this->extractionService->normalizeOpportunityType($data['opportunity_type'] ?? null) ?? 'Job';
+        $type = ExtractionHelper::refineCategory($rawType, $data['title'] ?? $searchTitle);
         $category = Category::firstOrCreate(
             ['name' => $type],
             ['slug' => strtolower($type), 'is_active' => true]
@@ -246,10 +248,22 @@ class OpportunityPipelineService
 
         if ($duplicate) {
             $duplicate->update($values);
+            
+            // Generate embedding for updated opportunity asynchronously
+            if ($status === 'active' && config('opportunity.semantic_search_enabled')) {
+                GenerateOpportunityEmbedding::dispatch($duplicate->id);
+            }
+            
             return $duplicate;
         }
 
-        return Opportunity::create($values);
+        $opportunity = Opportunity::create($values);
+
+        if ($status === 'active' && config('opportunity.semantic_search_enabled')) {
+            GenerateOpportunityEmbedding::dispatch($opportunity->id);
+        }
+
+        return $opportunity;
     }
 
     protected function detectLocationType(string $text): ?string

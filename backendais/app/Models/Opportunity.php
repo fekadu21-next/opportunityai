@@ -2,10 +2,15 @@
 
 namespace App\Models;
 
+use App\Casts\EmbeddingVector;
 use Illuminate\Database\Eloquent\Model;
 
 class Opportunity extends Model
 {
+    protected $hidden = [
+        'embedding',
+    ];
+
     protected $fillable = [
         'organization_id',
         'category_id',
@@ -63,6 +68,12 @@ class Opportunity extends Model
         'verification_status',
         'verification_reasons',
         'risk_factors',
+
+        // Semantic search fields
+        'embedding',
+        'embedding_model',
+        'embedding_version',
+        'embedding_generated_at',
     ];
 
     protected $casts = [
@@ -75,7 +86,14 @@ class Opportunity extends Model
         'last_checked_at' => 'datetime',
         'application_checked_at' => 'datetime',
         'published_at' => 'datetime',
+        'embedding' => EmbeddingVector::class,
+        'embedding_generated_at' => 'datetime',
     ];
+
+    public function hasEmbedding(): bool
+    {
+        return is_array($this->embedding) && $this->embedding !== [];
+    }
 
     public function organization()
     {

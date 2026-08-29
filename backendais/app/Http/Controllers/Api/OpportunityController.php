@@ -6,10 +6,16 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use App\Models\Opportunity;
 use App\Models\Application;
+use App\Services\SemanticSearchService;
 use Illuminate\Support\Facades\Auth;
 
 class OpportunityController extends Controller
 {
+    public function __construct(
+        private SemanticSearchService $semanticSearchService
+    ) {
+    }
+
     public function index(Request $request)
     {
         $category = $request->query('category'); // optional filter
@@ -68,6 +74,16 @@ class OpportunityController extends Controller
             'url' => $opportunity->apply_url
                 ?? $opportunity->official_url
                 ?? $opportunity->source_url,
+        ]);
+    }
+
+    public function similar(Opportunity $opportunity)
+    {
+        $similar = $this->semanticSearchService->findSimilar($opportunity, 5);
+        
+        return response()->json([
+            'data' => $similar,
+            'count' => $similar->count(),
         ]);
     }
 }
