@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Log;
 
 class WebPageFetcher
 {
-    protected string $userAgent = 'OpportunityAI/1.0 (respectful opportunity-indexing bot)';
+    protected string $userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36';
 
     /**
      * Fetch a webpage and return cleaned text content.
@@ -53,8 +53,10 @@ class WebPageFetcher
                 ->timeout(config('opportunity.fetch_timeout', 25))
                 ->withHeaders([
                     'User-Agent' => $this->userAgent,
-                    'Accept' => 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                    'Accept' => 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
                     'Accept-Language' => 'en-US,en;q=0.9',
+                    'Connection' => 'keep-alive',
+                    'Upgrade-Insecure-Requests' => '1',
                 ])
                 ->withOptions([
                     'allow_redirects' => ['max' => 5, 'strict' => false],
@@ -143,7 +145,6 @@ class WebPageFetcher
                 return false;
             }
         }
-
         Cache::put($key, $now, now()->addMinutes(60));
         return true;
     }

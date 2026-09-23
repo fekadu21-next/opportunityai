@@ -6,14 +6,11 @@ use App\Models\User;
 use App\Models\Opportunity;
 use App\Models\Recommendation;
 
-
 class RecommendationService
 {
 
-
     protected MatchingScoreService $scoreService;
     protected FetchOpportunityService $fetchService;
-
 
     public function __construct(
         MatchingScoreService $scoreService,
@@ -24,22 +21,14 @@ class RecommendationService
         $this->fetchService=$fetchService;
     }
 
-
-
     public function generate(User $user)
     {
-
-
         $profile=$user->profile;
-
-
 
         if(!$profile)
         {
             return [];
         }
-
-
 
         $opportunities=
         Opportunity::with([
@@ -48,18 +37,16 @@ class RecommendationService
             'category'
         ])
         ->where('status','active')
+        ->where(function ($q) {
+            $q->whereNull('deadline_status')
+                ->orWhere('deadline_status', '!=', 'expired');
+        })
         ->get();
-
-
-
 
         $recommendations=[];
 
-
-
         foreach($opportunities as $opportunity)
         {
-
 
             $scores=
             $this->scoreService
@@ -68,11 +55,8 @@ class RecommendationService
                 $opportunity
             );
 
-
-
             if($scores['match_score'] >= 50)
             {
-
 
                 $recommendations[]=
                 Recommendation::updateOrCreate(
@@ -120,6 +104,10 @@ class RecommendationService
                 // RE-FETCH Opportunities from database and RE-MATCH to display immediately
                 $opportunities = Opportunity::with(['country', 'organization', 'category'])
                     ->where('status', 'active')
+                    ->where(function ($q) {
+                        $q->whereNull('deadline_status')
+                            ->orWhere('deadline_status', '!=', 'expired');
+                    })
                     ->get();
                 
                 foreach($opportunities as $opportunity) {

@@ -5,7 +5,6 @@ namespace App\Services;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-
 class EmbeddingService
 {
     public const TASK_DOCUMENT = 'RETRIEVAL_DOCUMENT';

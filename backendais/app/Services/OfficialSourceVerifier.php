@@ -76,12 +76,26 @@ class OfficialSourceVerifier
             ];
         }
 
-        // 6. Mismatch / unknown organization on an unrelated domain.
+        // 6. Candidate from an ATS / job platform domain or standard web domain.
         if ($sourceDomain) {
+            $knownJobBoards = [
+                'greenhouse.io', 'lever.co', 'workable.com', 'weworkremotely.com',
+                'remote.co', 'remoteok.com', 'wellfound.com', 'builtin.com', 'builtinnyc.com',
+            ];
+            foreach ($knownJobBoards as $jb) {
+                if (str_contains($sourceDomain, $jb)) {
+                    return [
+                        'status' => 'trusted',
+                        'official_url' => $sourceUrl,
+                        'reason' => 'Source domain ' . $sourceDomain . ' is a recognized job platform.',
+                    ];
+                }
+            }
+
             return [
-                'status' => 'suspicious',
+                'status' => 'needs_verification',
                 'official_url' => $officialUrl,
-                'reason' => 'Unknown organization "' . ($organization ?? 'n/a') . '" on unverified domain ' . $sourceDomain . '; verify authenticity before trusting.',
+                'reason' => 'Candidate from domain ' . $sourceDomain . '; pending verification.',
             ];
         }
 

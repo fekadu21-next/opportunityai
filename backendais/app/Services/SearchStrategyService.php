@@ -44,14 +44,29 @@ class SearchStrategyService
     public function generateSet(array $filters = [], ?int $maxQueries = null): array
     {
         $maxQueries = $maxQueries ?? (int) config('opportunity.max_queries_per_run', 20);
+        $hasKeywords = !empty(trim($filters['keywords'] ?? ''));
 
-        $strategies = [
-            'trusted_source' => $this->trustedSourceQueries($filters['category'] ?? null, $filters['keywords'] ?? ''),
-            'global' => $this->globalQueries($filters['category'] ?? null, $filters['degree'] ?? null, $filters['study_field'] ?? null, $filters['keywords'] ?? ''),
-            'africa' => $this->africaQueries($filters['category'] ?? null, $filters['degree'] ?? null, $filters['study_field'] ?? null),
-            'ethiopia' => $this->ethiopiaQueries($filters['category'] ?? null, $filters['degree'] ?? null, $filters['study_field'] ?? null),
-            'field' => $this->fieldQueries($filters['category'] ?? null, $filters['degree'] ?? null),
-        ];
+        // If user provided specific search keywords, prioritize job_board strategy first
+        // so candidate URLs from real job boards are fetched within the query budget.
+        if ($hasKeywords) {
+            $strategies = [
+                'job_board' => $this->jobBoardQueries($filters['category'] ?? null, $filters['degree'] ?? null, $filters['keywords'] ?? ''),
+                'global' => $this->globalQueries($filters['category'] ?? null, $filters['degree'] ?? null, $filters['study_field'] ?? null, $filters['keywords'] ?? ''),
+                'trusted_source' => $this->trustedSourceQueries($filters['category'] ?? null, $filters['keywords'] ?? ''),
+                'africa' => $this->africaQueries($filters['category'] ?? null, $filters['degree'] ?? null, $filters['study_field'] ?? null),
+                'ethiopia' => $this->ethiopiaQueries($filters['category'] ?? null, $filters['degree'] ?? null, $filters['study_field'] ?? null),
+                'field' => $this->fieldQueries($filters['category'] ?? null, $filters['degree'] ?? null),
+            ];
+        } else {
+            $strategies = [
+                'trusted_source' => $this->trustedSourceQueries($filters['category'] ?? null, $filters['keywords'] ?? ''),
+                'global' => $this->globalQueries($filters['category'] ?? null, $filters['degree'] ?? null, $filters['study_field'] ?? null, $filters['keywords'] ?? ''),
+                'job_board' => $this->jobBoardQueries($filters['category'] ?? null, $filters['degree'] ?? null, $filters['keywords'] ?? ''),
+                'africa' => $this->africaQueries($filters['category'] ?? null, $filters['degree'] ?? null, $filters['study_field'] ?? null),
+                'ethiopia' => $this->ethiopiaQueries($filters['category'] ?? null, $filters['degree'] ?? null, $filters['study_field'] ?? null),
+                'field' => $this->fieldQueries($filters['category'] ?? null, $filters['degree'] ?? null),
+            ];
+        }
 
         $budgets = $this->allocateBudgets($strategies, $maxQueries);
 
@@ -75,11 +90,12 @@ class SearchStrategyService
     {
         $order = array_keys($strategies);
         $weights = (array) config('opportunity.strategy_budgets', [
-            'trusted_source' => 35,
-            'global' => 30,
-            'africa' => 15,
-            'ethiopia' => 10,
-            'field' => 10,
+            'trusted_source' => 25,
+            'global' => 25,
+            'job_board' => 20,
+            'africa' => 12,
+            'ethiopia' => 9,
+            'field' => 9,
         ]);
 
         $weightSum = max(1, array_sum(array_map(fn ($key) => (int) ($weights[$key] ?? 0), $order)));
@@ -140,8 +156,8 @@ class SearchStrategyService
         $ctx = $this->contextTokens($category, $degree, $field);
 
         if ($keywords !== '') {
-            $out[] = $this->q("$keywords", 'global', $category);
-            $out[] = $this->q("$keywords international $y", 'global', $category);
+            $out[] = $this->q("$keywords jobs hiring $y", 'global', $category);
+            $out[] = $this->q("$keywords careers $y", 'global', $category);
         }
 
         foreach ($this->types($category) as $type) {
@@ -150,6 +166,43 @@ class SearchStrategyService
                 if ($query) {
                     $out[] = $this->q($query, 'global', $category);
                 }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Job-board queries target real, scrapable job boards that host individual
+     * postings (unlike institutional career landing pages which block crawlers
+     * or are index pages). These yield genuine active listings the extraction
+     * pipeline can read and save.
+     */
+    public function jobBoardQueries(?string $category, ?string $degree, string $keywords = ''): array
+    {
+        $y = $this->year();
+        $out = [];
+
+        $boards = array_map('trim', (array) config('opportunity.job_boards', [
+            'weworkremotely.com', 'remote.co', 'jobs.lever.co', 'boards.greenhouse.io',
+            'apply.workable.com', 'remoteok.com', 'wellfound.com',
+        ]));
+
+        $kw = trim($keywords) !== '' ? trim($keywords) : null;
+
+        foreach ($boards as $domain) {
+            if ($domain === '') {
+                continue;
+            }
+            if ($kw) {
+                $parts = ["site:$domain", $kw];
+                $out[] = $this->q(implode(' ', $parts), 'job_board', $category);
+            }
+
+            // A plain board query still surfaces the latest individual posts even
+            // when the user did not type a specific role.
+            if (!$kw) {
+                $out[] = $this->q("site:$domain remote jobs $y", 'job_board', $category);
             }
         }
 
@@ -183,10 +236,6 @@ class SearchStrategyService
 
         return $out;
     }
-
-    /**
-     * Ethiopia-specific queries are kept but are no longer the primary strategy.
-     */
     public function ethiopiaQueries(?string $category, ?string $degree, ?string $field): array
     {
         $y = $this->year();

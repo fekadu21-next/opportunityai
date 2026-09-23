@@ -299,7 +299,26 @@ class EligibilityService
 
         /*
         |--------------------------------------------------------------------------
-        | 9. Eligibility exists but Ethiopia cannot be determined
+        | 9. Check if it's a Remote/Virtual Opportunity
+        |--------------------------------------------------------------------------
+        */
+
+        if ($this->mentions($low, [
+            'remote',
+            'virtual',
+            'work from anywhere',
+            'work from home',
+            'online',
+        ])) {
+            return [
+                'status' => 'potentially_eligible',
+                'reasoning' => 'The opportunity is remote/virtual, which typically allows applicants from anywhere.',
+            ];
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | 10. Eligibility exists but Ethiopia cannot be determined
         |--------------------------------------------------------------------------
         */
 

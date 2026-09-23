@@ -90,6 +90,11 @@ class FetchOpportunityService
                     continue;
                 }
 
+                if ($this->isBlockedDomain($url)) {
+                    Log::info('Skipping candidate from bot-blocking domain', ['url' => $url]);
+                    continue;
+                }
+
                 if ($this->alreadyProcessed($url)) {
                     continue;
                 }
@@ -113,6 +118,14 @@ class FetchOpportunityService
                 if ($runSync) {
                     (new ExtractOpportunityJob($searchResult, true))
                         ->handle(app(OpportunityPipelineService::class));
+
+                    // Respect the per-domain crawl delay between consecutive
+                    // candidates so the same host's rate-limit slot refreshes and
+                    // later posts from the same board are not rejected.
+                    $delayMicros = (int) config('opportunity.crawl_delay_seconds', 2) * 1_000_000;
+                    if ($delayMicros > 0) {
+                        usleep($delayMicros);
+                    }
                 } else {
                     ExtractOpportunityJob::dispatch($searchResult, false);
                 }
@@ -133,11 +146,20 @@ class FetchOpportunityService
      */
     protected function alreadyProcessed(string $url): bool
     {
-        $ttl = now()->subDays((int) config('opportunity.processed_url_ttl_days', 7));
-        $failedRetry = now()->subHours((int) config('opportunity.failed_url_retry_hours', 24));
+        // If the URL generated an opportunity that is now expired, allow re-fetching
+        $opp = Opportunity::where('source_url', $url)->first();
+        if ($opp) {
+            if ($opp->status === 'expired' || ($opp->deadline && $opp->deadline->lt(now()->startOfDay()))) {
+                return false;
+            }
+            return true;
+        }
+
+        $ttl = now()->subDays(2);
+        $failedRetry = now()->subMinutes(30);
 
         return ProcessedUrl::where('processed_at', '>=', $ttl)
-            ->where(function ($q) use ($url, $failedRetry) {
+            ->where(function ($q) use ($failedRetry) {
                 $q->where('status', 'processed')
                     ->orWhere(function ($q2) use ($failedRetry) {
                         $q2->where('status', 'failed')
@@ -148,5 +170,30 @@ class FetchOpportunityService
                 $q->where('url', $url)->orWhere('canonical_url', $url);
             })
             ->exists();
+    }
+
+    /**
+     * True when a candidate URL belongs to a domain whose career site blocks
+     * automated crawling (403 / robots.txt). These would otherwise consume the
+     * whole candidate budget without ever yielding a readable opportunity page.
+     */
+    protected function isBlockedDomain(string $url): bool
+    {
+        $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+        if ($host === '') {
+            return false;
+        }
+
+        foreach ((array) config('opportunity.blocked_fetch_domains', []) as $blocked) {
+            $blocked = strtolower(trim((string) $blocked));
+            if ($blocked === '') {
+                continue;
+            }
+            if ($host === $blocked || str_ends_with($host, '.' . $blocked)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

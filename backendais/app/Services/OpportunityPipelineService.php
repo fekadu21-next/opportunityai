@@ -186,45 +186,43 @@ class OpportunityPipelineService
 
         $status = $trust['verification_status'] === 'suspicious' ? 'draft' : 'active';
 
+        $s255 = fn ($v) => is_string($v) ? mb_substr($v, 0, 255) : $v;
+
         $values = [
             'organization_id' => $organizationId,
             'category_id' => $category->id,
             'country_id' => $countryId,
-            'title' => $data['title'] ?? $searchTitle,
-            'normalized_title' => $this->duplicateService->normalizeTitle($data['title'] ?? $searchTitle),
+            'title' => $s255($data['title'] ?? $searchTitle),
+            'normalized_title' => $s255($this->duplicateService->normalizeTitle($data['title'] ?? $searchTitle)),
             'description' => $data['description'] ?? $searchSnippet,
             'requirements' => $requirements,
-            'eligibility' => $data['eligibility_requirements'] ?? $data['citizenship_requirements'] ?? null,
-            'eligibility_requirements' => $data['eligibility_requirements'] ?? null,
-            'funding' => $funding,
+            'eligibility' => $s255($data['eligibility_requirements'] ?? $data['citizenship_requirements'] ?? null),
+            'funding' => $s255($funding),
             'deadline' => $deadlineResult['deadline'],
             'deadline_status' => $deadlineResult['status'],
-            'official_url' => $officialSource['official_url'] ?? $finalUrl,
-            'source_url' => $finalUrl,
-            'canonical_url' => $this->duplicateService->normalizeUrl($finalUrl),
-            'apply_url' => $application['application_url'],
+            'official_url' => $s255($officialSource['official_url'] ?? $finalUrl),
+            'source_url' => $s255($finalUrl),
+            'canonical_url' => $s255($this->duplicateService->normalizeUrl($finalUrl)),
+            'apply_url' => $s255($application['application_url']),
             'application_url_verified' => $application['application_url_verified'],
-            'application_domain' => $application['application_domain'],
-            'application_verification_reason' => $application['application_verification_reason'],
+            'application_domain' => $s255($application['application_domain']),
+            'application_verification_reason' => $s255($application['application_verification_reason']),
             'application_checked_at' => $application['checked_at'],
             'source_verification_status' => $officialSource['status'],
-            'source_verification_reason' => $officialSource['reason'],
+            'source_verification_reason' => $s255($officialSource['reason']),
             'ethiopian_eligibility' => $eligibility['status'],
             'eligibility_reasoning' => $eligibility['reasoning'],
             'eligible_countries' => $data['eligible_countries'] ?? [],
             'opportunity_type' => $type,
             'study_level' => $studyLevel,
-            'degree' => $studyLevel ?? ExtractionHelper::detectDegree(($data['title'] ?? '') . ' ' . ($data['description'] ?? '')),
-            'study_field' => $studyField ?? ExtractionHelper::detectStudyField(($data['title'] ?? '') . ' ' . ($data['description'] ?? '')),
+            'degree' => $s255($studyLevel ?? ExtractionHelper::detectDegree(($data['title'] ?? '') . ' ' . ($data['description'] ?? ''))),
+            'study_field' => $s255($studyField ?? ExtractionHelper::detectStudyField(($data['title'] ?? '') . ' ' . ($data['description'] ?? ''))),
             'location_type' => $locationType,
             'application_method' => $data['application_method'] ?? null,
             'published_at' => $data['published_at'] ?? null,
             'trust_score' => $trust['trust_score'],
             'verification_status' => $trust['verification_status'],
             'verification_reasons' => $trust['verification_reasons'],
-            'risk_factors' => $trust['verification_reasons'],
-            'is_verified' => in_array($trust['verification_status'], ['verified', 'trusted'], true),
-            'verification_date' => now(),
             'last_checked_at' => now(),
             'status' => $status,
             'ai_summary' => json_encode([
@@ -257,13 +255,36 @@ class OpportunityPipelineService
             return $duplicate;
         }
 
-        $opportunity = Opportunity::create($values);
+        try {
+            $opportunity = Opportunity::create($values);
+        } catch (\Illuminate\Database\QueryException $e) {
+            // A concurrent save may have raced and inserted the same
+            // source_url. Treat it as an update of the existing record rather
+            // than losing the candidate.
+            if ($this->isUniqueViolation($e)) {
+                $existing = Opportunity::where('source_url', $values['source_url'] ?? null)->first();
+                if ($existing) {
+                    $existing->update($values);
+                    if ($status === 'active' && config('opportunity.semantic_search_enabled')) {
+                        GenerateOpportunityEmbedding::dispatch($existing->id);
+                    }
+                    return $existing;
+                }
+            }
+            throw $e;
+        }
 
         if ($status === 'active' && config('opportunity.semantic_search_enabled')) {
             GenerateOpportunityEmbedding::dispatch($opportunity->id);
         }
 
         return $opportunity;
+    }
+
+    protected function isUniqueViolation(\Illuminate\Database\QueryException $e): bool
+    {
+        return str_contains($e->getMessage(), '23505')
+            || (bool) preg_match('/duplicate key value violates unique constraint/i', $e->getMessage());
     }
 
     protected function detectLocationType(string $text): ?string

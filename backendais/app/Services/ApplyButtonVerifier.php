@@ -23,7 +23,6 @@ class ApplyButtonVerifier
                 Log::warning('Apply button verification failed - request failed', ['url' => $url, 'status' => $response->status()]);
                 return false;
             }
-
             $html = $response->body();
             
             // Check for common apply button patterns
@@ -54,7 +53,6 @@ class ApplyButtonVerifier
                     return true;
                 }
             }
-
             // Check for common application form fields
             $formFields = [
                 '/name\s*=?\s*["\']?text["\']?/i',

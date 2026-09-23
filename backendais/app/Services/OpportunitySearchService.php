@@ -79,12 +79,15 @@ class OpportunitySearchService
     {
         $query = Opportunity::with(['category', 'country', 'organization'])
             ->where('status', 'active')
-            ->where('deadline_status', '!=', 'expired')
             ->where('verification_status', '!=', 'suspicious')
             ->where('ethiopian_eligibility', '!=', 'not_eligible')
             ->where(function (Builder $q) {
+                $q->whereNull('deadline_status')
+                    ->orWhere('deadline_status', '!=', 'expired');
+            })
+            ->where(function (Builder $q) {
                 $q->whereNull('deadline')
-                    ->orWhereDate('deadline', '>=', now()->toDateString());
+                    ->orWhere('deadline', '>=', now()->toDateString());
             });
 
         $keywords = $filters['keywords'] ?? '';
@@ -101,7 +104,7 @@ class OpportunitySearchService
 
             $words = array_filter(preg_split('/\s+/', $remaining));
             foreach ($words as $w) {
-                if (strlen($w) > 2 && !in_array($w, ['development', 'developer', 'jobs', 'job'], true)) {
+                if (strlen($w) > 2 && !in_array($w, ['development', 'developer', 'jobs', 'job', 'remote'], true)) {
                     $searchTerms[] = [$w];
                 }
             }
@@ -203,12 +206,15 @@ class OpportunitySearchService
     {
         $query = Opportunity::with(['category', 'country', 'organization'])
             ->where('status', 'active')
-            ->where('deadline_status', '!=', 'expired')
             ->where('verification_status', '!=', 'suspicious')
             ->where('ethiopian_eligibility', '!=', 'not_eligible')
             ->where(function (Builder $q) {
+                $q->whereNull('deadline_status')
+                    ->orWhere('deadline_status', '!=', 'expired');
+            })
+            ->where(function (Builder $q) {
                 $q->whereNull('deadline')
-                    ->orWhereDate('deadline', '>=', now()->toDateString());
+                    ->orWhere('deadline', '>=', now()->toDateString());
             });
 
         $raw = strtolower(trim($queryStr));
@@ -311,26 +317,140 @@ class OpportunitySearchService
             ->orderByDesc('created_at');
     }
 
+    /**
+     * Build a query for HISTORICAL (past-deadline / expired) opportunities that
+     * still match the user's filters. Used only as a fallback when too few ACTIVE
+     * results are available. These records are always flagged separately so the
+     * UI can clearly distinguish them from live, current opportunities.
+     */
+    public function buildHistoricalQuery(array $filters, string $queryStr): Builder
+    {
+        $query = Opportunity::with(['category', 'country', 'organization'])
+            ->where(function (Builder $q) {
+                $q->where('status', 'expired')
+                    ->orWhere('deadline_status', 'expired');
+            })
+            ->where('verification_status', '!=', 'suspicious')
+            ->where('ethiopian_eligibility', '!=', 'not_eligible');
+
+        $keywords = $filters['keywords'] ?? '';
+        if ($keywords !== '') {
+            $rawKeywords = strtolower($keywords);
+            $searchTerms = [];
+
+            if (str_contains($rawKeywords, 'full stack') || str_contains($rawKeywords, 'fullstack')) {
+                $searchTerms[] = ['fullstack', 'full stack', 'full-stack'];
+                $remaining = trim(str_replace(['full stack', 'fullstack'], '', $rawKeywords));
+            } else {
+                $remaining = $rawKeywords;
+            }
+
+            $words = array_filter(preg_split('/\s+/', $remaining));
+            foreach ($words as $w) {
+                if (strlen($w) > 2 && !in_array($w, ['development', 'developer', 'jobs', 'job'], true)) {
+                    $searchTerms[] = [$w];
+                }
+            }
+
+            if (!empty($searchTerms)) {
+                $query->where(function (Builder $q) use ($searchTerms) {
+                    foreach ($searchTerms as $termGroup) {
+                        $q->orWhere(function (Builder $subQ) use ($termGroup) {
+                            foreach ($termGroup as $term) {
+                                $like = '%' . $term . '%';
+                                $subQ->orWhere('title', 'ILIKE', $like)
+                                    ->orWhere('description', 'ILIKE', $like)
+                                    ->orWhere('requirements', 'ILIKE', $like)
+                                    ->orWhere('study_field', 'ILIKE', $like)
+                                    ->orWhere('benefits', 'ILIKE', $like)
+                                    ->orWhereHas('category', function ($cQ) use ($like) {
+                                        $cQ->where('name', 'ILIKE', $like);
+                                    });
+                            }
+                        });
+                    }
+                });
+            }
+        }
+
+        if (!empty($filters['category'])) {
+            $category = $filters['category'];
+            $query->whereHas('category', function (Builder $q) use ($category) {
+                $q->where('name', $category);
+            });
+        }
+
+        if (!empty($filters['country_scope'])) {
+            $this->applyCountryScope($query, $filters['country_scope']);
+        }
+
+        if (!empty($filters['location_type'])) {
+            $query->where('location_type', strtolower($filters['location_type']));
+        }
+
+        if (!empty($filters['degree'])) {
+            $degree = $filters['degree'];
+            $like = '%' . $degree . '%';
+            $query->where(function (Builder $q) use ($like) {
+                $q->where('degree', 'ILIKE', $like)
+                    ->orWhere('title', 'ILIKE', $like)
+                    ->orWhere('description', 'ILIKE', $like);
+            });
+        }
+
+        if (!empty($filters['study_field'])) {
+            $field = $filters['study_field'];
+            $like = '%' . $field . '%';
+            $query->where(function (Builder $q) use ($like) {
+                $q->where('study_field', 'ILIKE', $like)
+                    ->orWhere('title', 'ILIKE', $like)
+                    ->orWhere('description', 'ILIKE', $like);
+            });
+        }
+
+        return $query
+            ->orderByRaw("CASE WHEN ethiopian_eligibility = 'eligible' THEN 0 WHEN ethiopian_eligibility = 'potentially_eligible' THEN 1 ELSE 2 END")
+            ->orderByDesc('trust_score')
+            ->orderByDesc('deadline')
+            ->orderByDesc('created_at');
+    }
+
     public function search(string $queryStr, ?string $contextCategory, ?string $contextType, int $limit = 20, array $extraFilters = []): array
     {
         $filters = $this->resolveFilters($queryStr, $contextCategory, $contextType, $extraFilters);
         $isExplicitUserSearch = !empty(trim($queryStr));
-        
+
         $semanticResults = collect();
         $usedSemanticSearch = false;
-        
-        if ($isExplicitUserSearch && config('opportunity.semantic_search_enabled')) {
-            $semanticSearch = $this->semanticSearchService->search($queryStr, $filters, $limit);
-            
+
+        // Typed queries use the raw text as the semantic query. Hover / browse
+        // pages (category + type, no text) get an equivalent semantic query
+        // built from the resolved filters (e.g. "Scholarship PhD international")
+        // so embeddings + the query-embedding cache also rank those results.
+        $semanticQuery = $isExplicitUserSearch
+            ? trim($queryStr)
+            : $this->buildBrowseSemanticQuery($filters);
+
+        if ($semanticQuery !== '' && config('opportunity.semantic_search_enabled')) {
+            // Typed searches require a strong match (0.7). Browse pages already
+            // hard-filter by category/degree/scope in SQL, so embeddings only
+            // rank those rows and a 0 threshold keeps them from being dropped.
+            $minSimilarity = $isExplicitUserSearch
+                ? null
+                : (float) config('opportunity.browse_min_similarity', 0.0);
+
+            $semanticSearch = $this->semanticSearchService->search($semanticQuery, $filters, $limit, $minSimilarity);
+
             if ($semanticSearch['success'] && $semanticSearch['data']->isNotEmpty()) {
                 $semanticResults = $semanticSearch['data'];
                 $usedSemanticSearch = true;
                 Log::info('Semantic search successful', [
-                    'query' => $queryStr,
+                    'query' => $semanticQuery,
                     'results_count' => $semanticResults->count(),
                 ]);
             } else {
                 Log::info('Semantic search failed or returned no matches, falling back to keyword search', [
+                    'query' => $semanticQuery,
                     'reason' => $semanticSearch['reason'] ?? 'no_matches',
                 ]);
             }
@@ -368,56 +488,68 @@ class OpportunitySearchService
             }
         }
 
-        $count = $results->count();
-        $data = $this->presentResults($results);
+        $activeCount = $results->count();
         $searchMeta = $this->markSearchRun($queryStr, $contextCategory, $contextType, $filters);
+        $webDiscoveryStarted = false;
 
-        if ($count >= $threshold && !$searchMeta['active']) {
-            return [
-                'source' => $usedSemanticSearch ? 'semantic_database' : 'database',
-                'status' => 'ok',
-                'count' => $count,
-                'data' => $data,
-                'searching_sources' => false,
-                'semantic_search_used' => $usedSemanticSearch,
-            ];
-        }
-
-        if ($isExplicitUserSearch && $searchMeta['state'] === 'started' && $filters['fetch_query'] !== '') {
+        // If active DB results are below threshold, dispatch live web discovery first!
+        if ($activeCount < $threshold && $isExplicitUserSearch && $searchMeta['state'] === 'started' && $filters['fetch_query'] !== '') {
             $this->dispatchDiscovery($filters);
+            $webDiscoveryStarted = true;
 
-            return [
-                'source' => $usedSemanticSearch ? 'semantic_database_and_web' : 'database_and_web',
-                'status' => 'ok',
-                'count' => $count,
-                'data' => $data,
-                'searching_sources' => true,
-                'web_discovery_started' => true,
-                'semantic_search_used' => $usedSemanticSearch,
-                'message' => 'Not enough validated results found yet. Searching additional sources...',
-            ];
+            // Async mode: the job has not run yet, so there is nothing new to
+            // re-query. Return the current DB results immediately (with
+            // searching_sources=true) and let the frontend poll; the queue
+            // worker saves the new opportunities + embeddings in the
+            // background, and the next poll returns 5+ results.
+            //
+            // Sync mode (legacy): discovery already finished inline, so
+            // re-query now to surface what it just saved.
+            if (config('opportunity.sync_user_discovery', true)) {
+                $keywordQuery = $this->buildQuery($filters);
+                $keywordResults = (clone $keywordQuery)->limit($limit)->get();
+
+                if ($usedSemanticSearch) {
+                    $semanticSearch = $this->semanticSearchService->search($queryStr, $filters, $limit);
+                    if ($semanticSearch['success'] && $semanticSearch['data']->isNotEmpty()) {
+                        $semanticResults = $semanticSearch['data'];
+                    }
+                }
+
+                $results = $this->mergeAndRankResults($semanticResults, $keywordResults, $usedSemanticSearch, $limit);
+
+                if ($results->count() < $threshold) {
+                    $fallbackQuery = $this->buildFallbackQuery($filters, $queryStr);
+                    $fallbackResults = $fallbackQuery->limit($limit)->get();
+                    if ($fallbackResults->count() > 0) {
+                        $existingIds = $results->pluck('id')->all();
+                        $merged = $results->concat($fallbackResults->reject(fn($item) => in_array($item->id, $existingIds, true)));
+                        $results = $merged->take($limit);
+                    }
+                }
+                $activeCount = $results->count();
+            }
         }
 
-        if ($isExplicitUserSearch && $searchMeta['active']) {
-            return [
-                'source' => $usedSemanticSearch ? 'semantic_database_and_web' : 'database_and_web',
-                'status' => 'ok',
-                'count' => $count,
-                'data' => $data,
-                'searching_sources' => true,
-                'web_discovery_started' => false,
-                'semantic_search_used' => $usedSemanticSearch,
-                'message' => 'Still searching additional sources...',
-            ];
-        }
+        // Keep expired opportunities in database as history ONLY - do not display them in user search results
+        $data = $this->presentResults($results);
+        $isSearchingSources = $isExplicitUserSearch && $searchMeta['active'] && $activeCount < $threshold;
 
         return [
-            'source' => $usedSemanticSearch ? 'semantic_database' : 'database',
+            'source' => $usedSemanticSearch
+                ? ($isSearchingSources ? 'semantic_database_and_web' : 'semantic_database')
+                : ($isSearchingSources ? 'database_and_web' : 'database'),
             'status' => 'ok',
-            'count' => $count,
+            'count' => $results->count(),
+            'active_count' => $activeCount,
             'data' => $data,
-            'searching_sources' => false,
+            'searching_sources' => $isSearchingSources,
+            'web_discovery_started' => $webDiscoveryStarted,
+            'historical_fallback' => false,
             'semantic_search_used' => $usedSemanticSearch,
+            'message' => $isSearchingSources
+                ? ($webDiscoveryStarted ? 'Searching external sources for live matching opportunities...' : 'Still searching external sources...')
+                : null,
         ];
     }
 
@@ -538,16 +670,29 @@ class OpportunitySearchService
                 ? $record->last_run
                 : \Carbon\Carbon::parse($record->last_run);
 
-            // Active in-flight discovery status window (30 seconds)
-            $isActiveWindow = $lastRun->gte($now->copy()->subSeconds(30));
-            // Rate-limit window for triggering new web calls (15 minutes)
-            $isRateLimited = $lastRun->gte($now->copy()->subMinutes(15));
+            // Active in-flight discovery status window (10 seconds). Within this
+            // window a discovery for this query is already running, so do not
+            // fire a second one.
+            $isActiveWindow = $lastRun->gte($now->copy()->subSeconds(10));
+            // Cooldown window: 30 seconds before triggering another web search attempt
+            // for the same query if results are still low/empty.
+            $isRateLimited = $lastRun->gte($now->copy()->subSeconds(30));
 
-            if (!$isActiveWindow) {
-                return ['state' => $isRateLimited ? 'throttled' : 'completed', 'active' => false];
+            if ($isActiveWindow) {
+                return ['state' => 'running', 'active' => true];
             }
 
-            return ['state' => 'running', 'active' => true];
+            if ($isRateLimited) {
+                return ['state' => 'throttled', 'active' => true];
+            }
+
+            // Reset the window and allow a fresh discovery run
+            $record->update([
+                'last_run' => $now,
+                'active' => true,
+            ]);
+
+            return ['state' => 'started', 'active' => true];
         }
 
         SearchQuery::updateOrCreate(
@@ -571,14 +716,44 @@ class OpportunitySearchService
                 ]
             );
 
-            // Keep the on-demand discovery cheap: a handful of queries.
-            $queries = array_slice($queries, 0, 8);
+            // Keep the on-demand discovery cheap: a handful of queries so the
+            // free Gemini quota is not exhausted by a single low-result search.
+            $queries = array_slice($queries, 0, (int) config('opportunity.live_discovery_max_queries', 4));
 
             if (!empty($queries)) {
-                RunDiscoveryJob::dispatch($queries, 4);
+                if (config('opportunity.sync_user_discovery', true)) {
+                    // Run the user-triggered discovery synchronously so results can
+                    // be returned without waiting for a background queue worker.
+                    $this->runDiscoverySynchronously($queries, (int) config('opportunity.live_discovery_per_query', 2));
+                } else {
+                    RunDiscoveryJob::dispatch($queries, (int) config('opportunity.live_discovery_per_query', 2))
+                        ->onQueue('discovery');
+                }
             }
         } catch (\Exception $e) {
             \Illuminate\Support\Facades\Log::error('Web discovery dispatch failed: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Execute the discovery fetch + extraction inline (synchronous) so a search
+     * can surface newly discovered opportunities without a queue worker running.
+     */
+    protected function runDiscoverySynchronously(array $queries, int $perQuery): void
+    {
+        foreach ($queries as $entry) {
+            $query = $entry['query'] ?? null;
+            if (!$query) {
+                continue;
+            }
+            try {
+                $this->fetchOpportunityService->fetchForQuery($query, $perQuery, true, $entry);
+            } catch (\Exception $e) {
+                \Illuminate\Support\Facades\Log::error('Synchronous discovery query failed', [
+                    'query' => $query,
+                    'error' => $e->getMessage(),
+                ]);
+            }
         }
     }
 
@@ -624,6 +799,36 @@ class OpportunitySearchService
         }
 
         return null;
+    }
+
+    /**
+     * Build a semantic query from the resolved filters when a user browses via
+     * the hover/nav menus (category + type, no typed text). The constructed
+     * text (e.g. "Scholarship PhD international") is embedded once and cached,
+     * so browse pages are ranked by semantic similarity too.
+     */
+    private function buildBrowseSemanticQuery(array $filters): string
+    {
+        $parts = [];
+
+        foreach (['category', 'degree', 'funding', 'study_field', 'location_type', 'organization', 'city'] as $key) {
+            if (!empty($filters[$key])) {
+                $parts[] = (string) $filters[$key];
+            }
+        }
+
+        if (!empty($filters['country_scope'])) {
+            $scope = strtolower((string) $filters['country_scope']);
+            if ($scope === 'international') {
+                $parts[] = 'international abroad';
+            } elseif ($scope === 'ethiopia') {
+                $parts[] = 'in Ethiopia';
+            } else {
+                $parts[] = (string) $filters['country_scope'];
+            }
+        }
+
+        return trim(implode(' ', $parts));
     }
 
     private function buildFetchQuery(

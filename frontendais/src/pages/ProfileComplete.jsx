@@ -11,13 +11,17 @@ export const ProfileComplete = () => {
     country_id: '',
     university: '',
     degree: '',
-    field_of_study: '',
+    field_of_study_id: '',
+    years_of_experience: '',
+    certifications: '',
+    portfolio_urls: '',
     gpa: '',
     graduation_year: '',
     english_level: '',
     bio: ''
   });
   const [countries, setCountries] = useState([]);
+  const [fieldsOfStudy, setFieldsOfStudy] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -29,14 +33,18 @@ export const ProfileComplete = () => {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const [profileRes, countriesRes] = await Promise.all([
+        const [profileRes, countriesRes, fieldsRes] = await Promise.all([
           api.get('/profile'),
-          api.get('/countries')
+          api.get('/countries'),
+          api.get('/fields-of-study')
         ]);
 
         const p = profileRes.data.data;
         if (countriesRes.data?.data) {
           setCountries(countriesRes.data.data);
+        }
+        if (fieldsRes.data) {
+          setFieldsOfStudy(fieldsRes.data);
         }
 
         if (p) {
@@ -44,7 +52,10 @@ export const ProfileComplete = () => {
             country_id: p.country?.id || '',
             university: p.university || '',
             degree: p.degree || '',
-            field_of_study: p.field_of_study || '',
+            field_of_study_id: p.field_of_study_id || '',
+            years_of_experience: p.years_of_experience || '',
+            certifications: Array.isArray(p.certifications) ? p.certifications.join(', ') : '',
+            portfolio_urls: Array.isArray(p.portfolio_urls) ? p.portfolio_urls.join(', ') : '',
             gpa: p.gpa || '',
             graduation_year: p.graduation_year || '',
             english_level: p.english_level || '',
@@ -70,7 +81,18 @@ export const ProfileComplete = () => {
     setSaving(true);
     setError('');
     try {
-      await api.put('/profile', formData);
+      const payload = { ...formData };
+      
+      // Convert comma-separated strings to arrays for JSON columns
+      if (payload.certifications) payload.certifications = payload.certifications.split(',').map(s => s.trim()).filter(Boolean);
+      else payload.certifications = null;
+      
+      if (payload.portfolio_urls) payload.portfolio_urls = payload.portfolio_urls.split(',').map(s => s.trim()).filter(Boolean);
+      else payload.portfolio_urls = null;
+
+      if (payload.years_of_experience === '') payload.years_of_experience = null;
+
+      await api.put('/profile', payload);
       navigate('/skills');
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to update profile.');
@@ -145,7 +167,25 @@ export const ProfileComplete = () => {
                 </div>
               </div>
             </div>
-            <Input id="field_of_study" label="Field of Study" value={formData.field_of_study} onChange={handleChange} placeholder="e.g. Computer Science" />
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="field_of_study_id" className="text-xs font-bold uppercase tracking-wider text-slate-400">Field of Study</label>
+              <div className="relative">
+                <select
+                  id="field_of_study_id"
+                  value={formData.field_of_study_id}
+                  onChange={handleChange}
+                  className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-900 focus:outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all appearance-none cursor-pointer"
+                >
+                  <option value="">Select Field of Study</option>
+                  {fieldsOfStudy.map(f => (
+                    <option key={f.id} value={f.id}>{f.name} {f.category ? `(${f.category})` : ''}</option>
+                  ))}
+                </select>
+                <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-4 text-slate-400">
+                  <BookOpen className="h-4 w-4 stroke-[2]" />
+                </div>
+              </div>
+            </div>
             <Input id="gpa" label="GPA (0.0 - 4.0)" type="number" step="0.01" min="0" max="4" value={formData.gpa} onChange={handleChange} />
             <Input id="graduation_year" label="Graduation Year" type="number" value={formData.graduation_year} onChange={handleChange} />
 
@@ -171,6 +211,10 @@ export const ProfileComplete = () => {
                 </div>
               </div>
             </div>
+
+            <Input id="years_of_experience" label="Years of Experience (Optional)" type="number" min="0" value={formData.years_of_experience} onChange={handleChange} placeholder="e.g. 2" />
+            <Input id="certifications" label="Certifications (Optional, comma separated)" value={formData.certifications} onChange={handleChange} placeholder="e.g. AWS Certified, PMP" />
+            <Input id="portfolio_urls" label="Portfolio URLs (Optional, comma separated)" value={formData.portfolio_urls} onChange={handleChange} placeholder="e.g. github.com/user, dribbble.com/user" />
 
             {/* Search Combobox Dropdown Component Layer */}
             <div className="flex flex-col gap-1.5 sm:col-span-2 relative">

@@ -13,7 +13,6 @@ class TrustScoreService
     {
         $score = 50;
         $reasons = [];
-
         // Positive signals
         if (!empty($evidence['official_source_verified'])) {
             $score += 20;

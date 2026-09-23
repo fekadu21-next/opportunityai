@@ -8,16 +8,15 @@ use Illuminate\Support\Facades\Schedule;
 |--------------------------------------------------------------------------
 */
 
-// Periodic automatic discovery (every 6 hours)
+// Periodic automatic discovery (every 6 hours). discovery runs synchronously
+// (default) so candidates are fully processed without a queue worker.
 Schedule::command('opportunities:discover')->everySixHours()->withoutOverlapping();
+// After discovery, generate embeddings for any new active opportunities that
+// were saved without one (also synchronous).
+Schedule::command('opportunities:generate-embeddings')->everySixHours()->withoutOverlapping();
 
 // Active opportunity monitoring: deadlines, official URLs, application URLs
 Schedule::command('opportunities:monitor')->daily()->withoutOverlapping();
 
-// Stale opportunity revalidation (historical safety net)
-Schedule::call(function () {
-    $expired = \App\Models\Opportunity::where('deadline', '<', now()->toDateString())
-        ->where('status', 'active')
-        ->update(['status' => 'expired', 'deadline_status' => 'expired', 'last_checked_at' => now()]);
-    \Illuminate\Support\Facades\Log::info('Stale opportunity cleanup', ['updated' => $expired]);
-})->hourly();
+// Mark opportunities whose deadline has passed as expired/hidden (kept as history)
+Schedule::command('opportunities:update-deadlines')->hourly()->withoutOverlapping();

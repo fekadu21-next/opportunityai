@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\OpportunityController;
 use App\Http\Middleware\CheckRole;
 use App\Http\Controllers\Api\RecommendationController;
 use App\Http\Controllers\TrustedSourceController;
+use App\Http\Controllers\FieldOfStudyController;
 
 // Public routes
 Route::post('/register', [AuthController::class, 'register']);
@@ -17,6 +18,7 @@ Route::post('/login', [AuthController::class, 'login']);
 
 Route::get('/countries', [CountryController::class, 'index']);
 Route::get('/skills', [SkillController::class, 'index']); // Public/User readable
+Route::get('/fields-of-study', [FieldOfStudyController::class, 'index']); // Public readable
 Route::get('/search', [OpportunitySearchController::class, 'index']); // AI-powered search
 Route::get('/opportunities', [OpportunityController::class, 'index']); // Get all dynamic opportunities
 Route::get('/opportunities/{opportunity}', [OpportunityController::class, 'show']); // Get single opportunity details
@@ -56,6 +58,11 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/skills', [SkillController::class, 'store']);
         Route::put('/skills/{skill}', [SkillController::class, 'update']);
         Route::delete('/skills/{skill}', [SkillController::class, 'destroy']);
+
+        // Fields of Study
+        Route::post('/fields-of-study', [FieldOfStudyController::class, 'store']);
+        Route::put('/fields-of-study/{id}', [FieldOfStudyController::class, 'update']);
+        Route::delete('/fields-of-study/{id}', [FieldOfStudyController::class, 'destroy']);
 
         // Trusted Source Management (Admin only)
         Route::get('/admin/trusted-sources', [TrustedSourceController::class, 'index']);

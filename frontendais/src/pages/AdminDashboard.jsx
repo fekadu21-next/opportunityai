@@ -20,6 +20,7 @@ import { Navigate } from 'react-router-dom';
 import { SkillManagement } from './SkillManagement';
 import { UserManagement } from './UserManagement';
 import TrustedSourceManagement from './TrustedSourceManagement';
+import { FieldOfStudyManagement } from './FieldOfStudyManagement';
 
 export const AdminDashboard = () => {
   const { user } = useAuth();
@@ -29,6 +30,7 @@ export const AdminDashboard = () => {
   const [stats, setStats] = useState(null);
   const [users, setUsers] = useState([]);
   const [skills, setSkills] = useState([]);
+  const [fieldsOfStudy, setFieldsOfStudy] = useState([]);
 
   // System States
   const [loading, setLoading] = useState(true);
@@ -43,14 +45,16 @@ export const AdminDashboard = () => {
     setLoading(true);
     setError('');
     try {
-      const [statsRes, usersRes, skillsRes] = await Promise.all([
+      const [statsRes, usersRes, skillsRes, fieldsRes] = await Promise.all([
         api.get('/admin/stats'),
         api.get('/admin/users'),
         api.get('/skills?all=true'),
+        api.get('/fields-of-study'),
       ]);
       setStats(statsRes.data);
       setUsers(usersRes.data.data || []);
       setSkills(skillsRes.data.data || []);
+      setFieldsOfStudy(fieldsRes.data || []);
     } catch (err) {
       console.error(err);
       setError('Failed to sync system analytics. Please try again.');
@@ -69,6 +73,15 @@ export const AdminDashboard = () => {
     try {
       const res = await api.get('/skills?all=true');
       setSkills(res.data.data || []);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const fetchFieldsOnly = async () => {
+    try {
+      const res = await api.get('/fields-of-study');
+      setFieldsOfStudy(res.data || []);
     } catch (err) {
       console.error(err);
     }
@@ -159,6 +172,7 @@ export const AdminDashboard = () => {
           {[
             { id: 'dashboard', label: 'Metrics Overview', icon: LayoutDashboard },
             { id: 'skills', label: 'Skills Database', icon: Settings },
+            { id: 'fields', label: 'Fields of Study', icon: BookOpen },
             { id: 'users', label: 'Student Roster', icon: Users },
             { id: 'trusted-sources', label: 'Trusted Sources', icon: Globe },
           ].map((tab) => {
@@ -301,10 +315,15 @@ export const AdminDashboard = () => {
           <SkillManagement skills={skills} onRefresh={fetchSkillsOnly} setError={setError} />
         )}
 
-        {/* VIEW 3: USER MANAGER */}
+        {/* VIEW 3: FIELDS OF STUDY MANAGER */}
+        {activeTab === 'fields' && (
+          <FieldOfStudyManagement fields={fieldsOfStudy} onRefresh={fetchFieldsOnly} setError={setError} />
+        )}
+
+        {/* VIEW 4: USER MANAGER */}
         {activeTab === 'users' && <UserManagement users={users} />}
 
-        {/* VIEW 4: TRUSTED SOURCES MANAGER */}
+        {/* VIEW 5: TRUSTED SOURCES MANAGER */}
         {activeTab === 'trusted-sources' && <TrustedSourceManagement />}
       </div>
     </div>

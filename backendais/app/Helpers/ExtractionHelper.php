@@ -87,4 +87,25 @@ class ExtractionHelper
         // Fallback: test the entire string
         return $countryService->resolveCountryId($location);
     }
+
+    public static function refineCategory(?string $currentType, ?string $title): string
+    {
+        $type = $currentType ? ucfirst(strtolower($currentType)) : 'Job';
+        if (empty($title)) {
+            return $type;
+        }
+
+        $titleLower = strtolower($title);
+        if (preg_match('/\b(intern|internship|trainee|apprentice)\b/i', $titleLower)) {
+            return 'Internship';
+        }
+        if (preg_match('/\b(scholarship|fellowship|grant|bursary)\b/i', $titleLower)) {
+            return 'Scholarship';
+        }
+        if (preg_match('/\b(developer|engineer|job|jobs|manager|lead|architect|consultant|analyst|specialist)\b/i', $titleLower) && $type === 'Internship') {
+            return 'Job';
+        }
+
+        return $type;
+    }
 }

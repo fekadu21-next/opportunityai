@@ -65,6 +65,7 @@ export const OpportunityList = () => {
   const [loading, setLoading] = useState(true);
   const [copiedId, setCopiedId] = useState(null);
   const [searchMessage, setSearchMessage] = useState('');
+  const [historicalFallback, setHistoricalFallback] = useState(false);
 
   const handleDetailClick = (id) => {
     if (!user) {
@@ -103,6 +104,7 @@ export const OpportunityList = () => {
     if (!background) {
       setLoading(true);
       setSearchMessage('');
+      setHistoricalFallback(false);
     }
     try {
       const params = new URLSearchParams();
@@ -119,6 +121,7 @@ export const OpportunityList = () => {
       if (params.toString()) {
         const response = await api.get(`/search?${params.toString()}`);
         setOpportunities(response.data.data || []);
+        setHistoricalFallback(!!response.data.historical_fallback);
         if (response.data.searching_sources) {
           setSearchMessage(response.data.message || 'Searching additional sources...');
         } else if (background) {
@@ -444,6 +447,7 @@ export const OpportunityList = () => {
           </div>
         )}
 
+
         {/* LOADING SKELETON */}
         {loading ? (
           <div className="space-y-4 max-w-5xl mx-auto">
@@ -627,7 +631,14 @@ export const OpportunityList = () => {
                             </span>
                           )}
 
-                          <div className={`flex items-center gap-1.5 font-medium ${deadlineInfo.isUrgent ? 'text-amber-700 font-semibold' : 'text-slate-500'
+                          {item.deadline_passed && (
+                            <span className="px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-red-50 text-red-700 border border-red-300 flex items-center gap-1">
+                              <Clock className="h-3 w-3" />
+                              Deadline Passed
+                            </span>
+                          )}
+
+                          <div className={`flex items-center gap-1.5 font-medium ${item.deadline_passed ? 'text-red-600' : deadlineInfo.isUrgent ? 'text-amber-700 font-semibold' : 'text-slate-500'
                             }`}>
                             <Calendar className="h-3.5 w-3.5" />
                             <span>Deadline: {deadlineInfo.text}</span>
@@ -656,13 +667,21 @@ export const OpportunityList = () => {
                           <button
                             type="button"
                             onClick={(e) => handleApply(item, e)}
-                            disabled={isApplied}
-                            className={`inline-flex items-center gap-1.5 text-xs font-bold px-5 py-2 rounded-xl transition-all shadow-sm ${isApplied
-                              ? 'bg-emerald-100 text-emerald-800 border border-emerald-300 cursor-default'
-                              : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-600/20 active:scale-95'
+                            disabled={isApplied || item.deadline_passed}
+                            title={item.deadline_passed ? 'This listing deadline has passed' : 'Apply to this opportunity'}
+                            className={`inline-flex items-center gap-1.5 text-xs font-bold px-5 py-2 rounded-xl transition-all shadow-sm ${item.deadline_passed
+                              ? 'bg-slate-200 text-slate-500 border border-slate-300 cursor-not-allowed'
+                              : isApplied
+                                ? 'bg-emerald-100 text-emerald-800 border border-emerald-300 cursor-default'
+                                : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-600/20 active:scale-95'
                               }`}
                           >
-                            {isApplied ? (
+                            {item.deadline_passed ? (
+                              <>
+                                <Clock className="h-3.5 w-3.5" />
+                                <span>Deadline Passed</span>
+                              </>
+                            ) : isApplied ? (
                               <>
                                 <span>Applied</span>
                                 <CheckCircle2 className="h-4 w-4 text-emerald-700" />

@@ -305,6 +305,41 @@ php artisan queue:work --queue=embeddings
 php artisan queue:work --queue=embeddings --stop-when-empty
 ```
 
+> **No queue worker? No problem.** User-triggered web discovery and a full
+> background collection run fully **synchronously** by default, so results can
+> be gathered and saved without a queue worker process:
+> - `OPPORTUNITY_SYNC_USER_DISCOVERY=true` → user searches that trigger web
+>   discovery process candidates inline (default `true`).
+> - `php artisan opportunities:discover` → runs synchronously by default
+>   (use `--queue` to dispatch candidates to the queue instead).
+
+### Windows Task Scheduler (every-6-hour background sync)
+Laravel's own scheduler only runs while `php artisan schedule:work` is running.
+On a Windows dev machine the simplest reliable way to keep collecting new
+opportunities automatically is to register the provided batch script with
+**Windows Task Scheduler**:
+
+1. Locate the script: `backendais/scripts/sync_opportunities.bat`
+2. Be sure `php` is on your `PATH` (or edit the `SET PHP=` line with the full
+   path to `php.exe`).
+3. Open **Task Scheduler** → **Create Basic Task**:
+   - Trigger: **Daily** (or use Advanced → run every 6 hours).
+   - Action: **Start a program** → Program = the `.bat` file above.
+   - Run whether user is logged on or not (optional).
+4. The script runs, in order, and logs to `storage/logs/sync-<date>.log`:
+   ```bash
+   php artisan opportunities:discover           # 1. search+validate+save
+   php artisan opportunities:generate-embeddings # 2. embed any new rows
+   php artisan opportunities:update-deadlines    # 3. expire past deadlines
+   ```
+
+For a foreground manual run of the whole pipeline at any time:
+```bash
+php artisan opportunities:discover
+php artisan opportunities:generate-embeddings
+php artisan opportunities:update-deadlines
+```
+
 ### Tests:
 ```bash
 # Run semantic search tests

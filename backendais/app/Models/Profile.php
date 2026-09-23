@@ -11,6 +11,7 @@ class Profile extends Model
         'university',
         'degree',
         'field_of_study',
+        'field_of_study_id',
         'gpa',
         'graduation_year',
         'english_level',
@@ -20,11 +21,18 @@ class Profile extends Model
         'preferred_countries',
         'saved_opportunities_count',
         'applied_opportunities_count',
+        'years_of_experience',
+        'certifications',
+        'portfolio_urls',
+        'languages',
     ];
 
     protected $casts = [
         'interests' => 'array',
         'preferred_countries' => 'array',
+        'certifications' => 'array',
+        'portfolio_urls' => 'array',
+        'languages' => 'array',
     ];
     /*
     |--------------------------------------------------------------------------
@@ -38,6 +46,10 @@ class Profile extends Model
     public function country()
     {
         return $this->belongsTo(Country::class);
+    }
+    public function fieldOfStudy()
+    {
+        return $this->belongsTo(FieldOfStudy::class);
     }
     public function getPreferredCountries()
 {

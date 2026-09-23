@@ -22,7 +22,7 @@ class SemanticSearchService
     /**
      * @return array{success:bool, reason:?string, data:\Illuminate\Support\Collection}
      */
-    public function search(string $query, array $filters = [], int $limit = 20): array
+    public function search(string $query, array $filters = [], int $limit = 20, ?float $minSimilarity = null): array
     {
         if (!config('opportunity.semantic_search_enabled')) {
             return ['success' => false, 'reason' => 'semantic_search_disabled', 'data' => collect()];
@@ -41,7 +41,7 @@ class SemanticSearchService
         }
 
         $dbQuery = $this->buildFilteredQuery($filters);
-        $results = $this->performVectorSearch($dbQuery, $queryEmbedding, $limit);
+        $results = $this->performVectorSearch($dbQuery, $queryEmbedding, $limit, $minSimilarity);
 
         if ($results === null) {
             return ['success' => false, 'reason' => 'vector_search_failed', 'data' => collect()];
@@ -66,12 +66,29 @@ class SemanticSearchService
             }
         }
 
+        // Short-lived failure marker: while the embedding API is rate limited
+        // (HTTP 429) or down, skip it for this query so requests fall back to
+        // keyword search immediately instead of stalling on retries.
+        $failureKey = $cacheKey . ':failed';
+        $failureTtl = (int) config('opportunity.query_embedding_fail_ttl', 30);
+        if ($failureTtl > 0 && Cache::get($failureKey) !== null) {
+            return null;
+        }
+
         $semanticText = $this->textBuilder->buildFromQuery($query);
         $embedding = $this->embeddingService->generateEmbedding($semanticText, EmbeddingService::TASK_QUERY);
 
-        if ($embedding !== null && $cacheTtl > 0) {
+        if ($embedding === null) {
+            if ($failureTtl > 0) {
+                Cache::put($failureKey, 1, $failureTtl);
+            }
+            return null;
+        }
+
+        if ($cacheTtl > 0) {
             Cache::put($cacheKey, $embedding, $cacheTtl);
         }
+        Cache::forget($failureKey);
 
         return $embedding;
     }
@@ -82,12 +99,11 @@ class SemanticSearchService
 
         if ($activeOnly) {
             $query->where('status', 'active')
-                ->where('deadline_status', '!=', 'expired')
                 ->where('verification_status', '!=', 'suspicious')
                 ->where('ethiopian_eligibility', '!=', 'not_eligible')
                 ->where(function (Builder $q) {
-                    $q->whereNull('deadline')
-                        ->orWhereDate('deadline', '>=', now()->toDateString());
+                    $q->whereNull('deadline_status')
+                        ->orWhere('deadline_status', '!=', 'expired');
                 });
         }
 
@@ -166,9 +182,9 @@ class SemanticSearchService
      *
      * @return Collection<int, Opportunity>|null
      */
-    protected function performVectorSearch(Builder $query, array $queryEmbedding, int $limit): ?Collection
+    protected function performVectorSearch(Builder $query, array $queryEmbedding, int $limit, ?float $minSimilarity = null): ?Collection
     {
-        $minSimilarity = (float) config('opportunity.min_similarity_threshold', 0.7);
+        $minSimilarity ??= (float) config('opportunity.min_similarity_threshold', 0.7);
         $candidateLimit = max($limit, (int) config('opportunity.vector_candidate_limit', 50));
 
         try {

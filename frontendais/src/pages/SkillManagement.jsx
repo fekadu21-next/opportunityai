@@ -78,17 +78,21 @@ export const SkillManagement = ({ skills, onRefresh, setError }) => {
   });
 
   return (
-    <div className="space-y-8 animate-in fade-in slide-in-from-bottom-3 duration-300">
-
+    <div className="space-y-8 animate-in fade-in slide-in-from-bottom-3 duration-500">
       {/* Skill Creation Form Section */}
-      <div className="bg-white border border-slate-200/80 rounded-3xl p-6 sm:p-8 shadow-sm">
-        <div className="flex items-center gap-3 mb-6">
-          <div className="h-10 w-10 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100">
-            <Plus className="h-5 w-5 stroke-[2.5]" />
-          </div>
-          <div>
-            <h2 className="text-base font-bold text-slate-900">Add New Global Skill</h2>
-            <p className="text-xs text-slate-500">Expand the platform competency database for student selection.</p>
+      <div className="relative overflow-hidden rounded-[2.5rem] bg-white/80 backdrop-blur-2xl border border-white/60 p-8 sm:p-10 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
+        <div className="absolute top-0 right-0 w-64 h-64 bg-blue-400/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute bottom-0 left-0 w-64 h-64 bg-cyan-400/10 rounded-full blur-3xl pointer-events-none" />
+        
+        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-6 mb-8">
+          <div className="flex items-start gap-4">
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 to-cyan-500 text-white shadow-lg shadow-blue-500/30">
+              <Plus className="h-6 w-6 stroke-[2.5]" />
+            </div>
+            <div>
+              <h2 className="text-xl font-black tracking-tight text-slate-900">Add New Global Skill</h2>
+              <p className="text-sm font-medium text-slate-500 mt-1">Expand the platform competency database for student selection.</p>
+            </div>
           </div>
         </div>
 
@@ -115,22 +119,23 @@ export const SkillManagement = ({ skills, onRefresh, setError }) => {
             <Button
               type="submit"
               isLoading={addingSkill}
-              className="w-full h-11 font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-xl shadow-md shadow-blue-500/10 transition-all"
+              className="w-full h-11 font-bold text-sm bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-700 hover:to-cyan-700 text-white rounded-xl shadow-lg shadow-blue-500/20 transition-all hover:scale-[1.02] active:scale-[0.98]"
             >
-              Add Skill
+              <Plus className="h-4 w-4 mr-1.5" /> Add Skill
             </Button>
           </div>
         </form>
       </div>
 
       {/* Skills Table & Control Section */}
-      <div className="bg-white border border-slate-200/80 rounded-3xl shadow-sm overflow-hidden">
+      <div className="bg-white/80 backdrop-blur-2xl border border-white/60 rounded-[2.5rem] shadow-[0_8px_30px_rgb(0,0,0,0.04)] overflow-hidden relative">
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-blue-400/5 rounded-full blur-3xl pointer-events-none" />
 
         {/* Table Filters Header */}
-        <div className="p-6 border-b border-slate-100 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="relative z-10 p-6 sm:p-8 border-b border-slate-100/50 bg-slate-50/30 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
           <div>
-            <h3 className="text-base font-bold text-slate-900">Global Skills Inventory</h3>
-            <p className="text-xs text-slate-500">Manage visibility and status across the platform.</p>
+            <h3 className="text-lg font-black tracking-tight text-slate-900">Global Skills Inventory</h3>
+            <p className="text-sm font-medium text-slate-500 mt-1">Manage visibility and status across the platform.</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
@@ -151,7 +156,7 @@ export const SkillManagement = ({ skills, onRefresh, setError }) => {
               <select
                 value={selectedCategory}
                 onChange={(e) => setSelectedCategory(e.target.value)}
-                className="px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                className="px-4 py-2.5 text-sm border border-slate-200/80 rounded-xl bg-white/60 backdrop-blur-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition-all cursor-pointer"
               >
                 {categories.map((cat, idx) => (
                   <option key={idx} value={cat}>
@@ -164,54 +169,54 @@ export const SkillManagement = ({ skills, onRefresh, setError }) => {
         </div>
 
         {/* Data Table */}
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-100">
-            <thead className="bg-slate-50/80">
+        <div className="overflow-x-auto relative z-10">
+          <table className="min-w-full divide-y divide-slate-100/50">
+            <thead className="bg-slate-50/40">
               <tr>
-                <th className="px-6 py-4 text-left text-xs font-bold text-slate-400 uppercase tracking-wider">Skill Name</th>
-                <th className="px-6 py-4 text-left text-xs font-bold text-slate-400 uppercase tracking-wider">Category</th>
-                <th className="px-6 py-4 text-left text-xs font-bold text-slate-400 uppercase tracking-wider">Status</th>
-                <th className="px-6 py-4 text-right text-xs font-bold text-slate-400 uppercase tracking-wider">Actions</th>
+                <th className="px-8 py-5 text-left text-xs font-black text-slate-400 uppercase tracking-wider">Skill Name</th>
+                <th className="px-8 py-5 text-left text-xs font-black text-slate-400 uppercase tracking-wider">Category</th>
+                <th className="px-8 py-5 text-left text-xs font-black text-slate-400 uppercase tracking-wider">Status</th>
+                <th className="px-8 py-5 text-right text-xs font-black text-slate-400 uppercase tracking-wider">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 bg-white">
+            <tbody className="divide-y divide-slate-100/50 bg-transparent">
               {filteredSkills.map((skill) => (
                 <tr
                   key={skill.id}
                   className={`hover:bg-slate-50/70 transition-colors ${!skill.is_active ? 'bg-slate-50/40 text-slate-400' : ''
                     }`}
                 >
-                  <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-slate-900">
+                  <td className="px-8 py-5 whitespace-nowrap text-sm font-bold text-slate-800">
                     {skill.name}
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-slate-500">
-                    <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-xs">
+                  <td className="px-8 py-5 whitespace-nowrap text-sm font-medium">
+                    <span className="inline-flex items-center px-3 py-1 rounded-lg bg-blue-50/80 text-blue-700 text-xs font-bold border border-blue-100/50">
                       {skill.category || 'General'}
                     </span>
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
+                  <td className="px-8 py-5 whitespace-nowrap">
                     <span
-                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${skill.is_active
-                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/60'
-                        : 'bg-slate-100 text-slate-500 border border-slate-200'
+                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${skill.is_active
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200/60 shadow-sm shadow-emerald-500/10'
+                        : 'bg-slate-100 text-slate-500 border-slate-200 shadow-sm'
                         }`}
                     >
-                      <span className={`h-1.5 w-1.5 rounded-full ${skill.is_active ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                      <span className={`h-1.5 w-1.5 rounded-full ${skill.is_active ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
                       {skill.is_active ? 'Active' : 'Disabled'}
                     </span>
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-right text-sm">
-                    <div className="flex items-center justify-end gap-3">
+                  <td className="px-8 py-5 whitespace-nowrap text-right text-sm">
+                    <div className="flex items-center justify-end gap-2">
                       <button
                         onClick={() => setEditingSkill(skill)}
-                        className="p-2 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
+                        className="p-2.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-all cursor-pointer hover:shadow-sm"
                         title="Edit Skill"
                       >
                         <Edit3 className="h-4 w-4" />
                       </button>
                       <button
                         onClick={() => handleToggleSkillActive(skill)}
-                        className={`p-2 rounded-lg transition-colors cursor-pointer ${skill.is_active
+                        className={`p-2.5 rounded-xl transition-all cursor-pointer hover:shadow-sm ${skill.is_active
                           ? 'text-slate-400 hover:text-rose-600 hover:bg-rose-50'
                           : 'text-slate-400 hover:text-emerald-600 hover:bg-emerald-50'
                           }`}
@@ -237,15 +242,18 @@ export const SkillManagement = ({ skills, onRefresh, setError }) => {
 
       {/* Edit Skill Modal Window */}
       {editingSkill && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 backdrop-blur-md p-4 animate-in fade-in duration-200">
-          <div className="bg-white rounded-3xl p-6 sm:p-8 w-full max-w-md shadow-2xl border border-slate-100 animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between mb-6">
-              <h3 className="text-lg font-bold text-slate-900">Edit Skill</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-md p-4 animate-in fade-in duration-300">
+          <div className="bg-white/90 backdrop-blur-2xl rounded-[2rem] p-6 sm:p-8 w-full max-w-md shadow-2xl border border-white/60 animate-in zoom-in-95 duration-300">
+            <div className="flex items-center justify-between mb-8">
+              <div>
+                <h3 className="text-xl font-black text-slate-900 tracking-tight">Edit Skill</h3>
+                <p className="text-xs font-semibold text-slate-500 mt-1 uppercase tracking-wider">Update Skill Data</p>
+              </div>
               <button
                 onClick={() => setEditingSkill(null)}
-                className="h-8 w-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-200 transition-colors cursor-pointer"
+                className="h-9 w-9 rounded-full bg-slate-100/80 flex items-center justify-center text-slate-500 hover:text-slate-800 hover:bg-slate-200 transition-colors cursor-pointer"
               >
-                <X className="h-4 w-4" />
+                <X className="h-4 w-4 stroke-[2.5]" />
               </button>
             </div>
 
@@ -263,11 +271,11 @@ export const SkillManagement = ({ skills, onRefresh, setError }) => {
                 onChange={(e) => setEditingSkill({ ...editingSkill, category: e.target.value })}
               />
 
-              <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
-                <Button type="button" variant="secondary" onClick={() => setEditingSkill(null)} className="rounded-xl font-semibold">
+              <div className="flex justify-end gap-3 pt-6 border-t border-slate-200/60 mt-6">
+                <Button type="button" variant="secondary" onClick={() => setEditingSkill(null)} className="rounded-xl font-bold px-6">
                   Cancel
                 </Button>
-                <Button type="submit" className="rounded-xl font-semibold bg-blue-600 hover:bg-blue-700 text-white">
+                <Button type="submit" className="rounded-xl font-bold bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-700 hover:to-cyan-700 text-white px-6 shadow-md shadow-blue-500/20 transition-all hover:scale-[1.02]">
                   Save Changes
                 </Button>
               </div>

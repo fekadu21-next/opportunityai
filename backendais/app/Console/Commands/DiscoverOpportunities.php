@@ -8,7 +8,7 @@ use Illuminate\Console\Command;
 class DiscoverOpportunities extends Command
 {
     protected $signature = 'opportunities:discover
-        {--sync : Process candidates synchronously instead of queuing them}
+        {--queue : Process candidates by dispatching to the queue instead of inline}
         {--queries= : Maximum number of search queries to run}
         {--per-query= : Maximum candidates to process per query}';
 
@@ -16,15 +16,22 @@ class DiscoverOpportunities extends Command
 
     public function handle(FetchOpportunityService $service): int
     {
-        $this->info('Starting opportunity discovery...');
+        $this->info('1/3 Updating past deadlines to keep expired items in history...');
+        \Illuminate\Support\Facades\Artisan::call('opportunities:update-deadlines');
+
+        $this->info('2/3 Starting opportunity web discovery pipeline...');
+        $runSync = !(bool) $this->option('queue');
 
         $service->run(
             $this->option('queries') !== null ? (int) $this->option('queries') : null,
             $this->option('per-query') !== null ? (int) $this->option('per-query') : null,
-            (bool) $this->option('sync')
+            $runSync
         );
 
-        $this->info('Opportunity discovery finished.');
+        $this->info('3/3 Generating vector embeddings for new opportunities...');
+        \Illuminate\Support\Facades\Artisan::call('opportunities:generate-embeddings');
+
+        $this->info('Opportunity discovery and sync finished successfully.');
 
         return self::SUCCESS;
     }

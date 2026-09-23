@@ -13,8 +13,8 @@ export const Layout = () => {
       {/* Dynamic Global Navbar */}
       <Navbar />
       
-      {/* Main Content Area (Clean White/Slate Theme) */}
-      <main className="flex-1 flex flex-col w-full mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 animate-in fade-in duration-300">
+      {/* Main Content Area */}
+      <main className="flex-1 flex flex-col w-full animate-in fade-in duration-300">
         <Outlet />
       </main>
       
