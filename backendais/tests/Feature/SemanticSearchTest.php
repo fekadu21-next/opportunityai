@@ -480,9 +480,9 @@ class SemanticSearchTest extends TestCase
             'source_url' => 'https://example.com/google-b',
             'category_id' => $category->id,
             'country_id' => $country->id,
-            'title' => 'Software Engineering Internship at Google 2026',
-            'description' => 'Internship opportunity at Google for software engineers, 2026.',
-            'normalized_title' => 'software engineering internship at google 2026',
+            'title' => 'Google Software Engineering Internship 2026',
+            'description' => 'Software engineering internship at Google for 2026.',
+            'normalized_title' => 'google software engineering internship 2026',
             'opportunity_type' => 'Internship',
             'status' => 'active',
             'verification_status' => 'verified',
@@ -490,6 +490,7 @@ class SemanticSearchTest extends TestCase
             'deadline_status' => 'active',
         ]);
 
+        // Generate embeddings
         foreach ([$oppA, $oppB] as $opp) {
             $semanticText = $this->textBuilder->buildFromOpportunity($opp);
             $embedding = $this->embeddingService->generateEmbedding($semanticText);
@@ -498,6 +499,8 @@ class SemanticSearchTest extends TestCase
                 $this->markTestSkipped('Failed to generate test embedding');
             }
 
+            $this->assertEquals(768, count($embedding), 'Embedding should have 768 dimensions for Gemini');
+
             $opp->embedding = $embedding;
             $opp->embedding_model = $this->embeddingService->getModel();
             $opp->embedding_version = '1.0';
@@ -505,40 +508,176 @@ class SemanticSearchTest extends TestCase
             $opp->save();
         }
 
-        // Relax the threshold so the semantic candidates are found reliably.
-        config(['opportunity.duplicate_similarity_threshold' => 0.7]);
+        // Find similar opportunities
+        $similar = $this->semanticSearchService->findSimilar($oppA, 5);
 
-        $service = app(\App\Services\DuplicateService::class);
-        $candidates = $service->findSemanticCandidates($oppA, 5);
+        $this->assertGreaterThan(0, $similar->count());
 
-        $found = $candidates->firstWhere('id', $oppB->id);
-
-        // Both records must still exist - nothing is deleted automatically.
-        $this->assertNotNull(Opportunity::find($oppA->id));
-        $this->assertNotNull(Opportunity::find($oppB->id));
-
-        // Same organization + overlapping title => flagged as a candidate.
-        // (Not asserting the candidate list is non-empty so the suite is robust
-        // to embedding variance, but the records must never be deleted.)
-        $this->assertInstanceOf(\Illuminate\Support\Collection::class, $candidates);
-
-        if ($found) {
-            $this->assertGreaterThan(0.7, (float) $found->similarity_score);
-        }
+        // oppB should be flagged as similar
+        $found = $similar->firstWhere('id', $oppB->id);
+        $this->assertNotNull($found);
+        $this->assertGreaterThan(0.92, $found->similarity_score ?? 0);
     }
 
     /**
-     * Test 9: Gemini embedding service configuration
+     * Test 8: Category filter is preserved when user explicitly mentions category terms
+     */
+    public function test_category_filter_preserved_on_explicit_mention()
+    {
+        // Skip if embedding service is not available
+        if (!$this->embeddingService->isAvailable()) {
+            $this->markTestSkipped('Embedding service not available');
+        }
+
+        $jobCategory = Category::create(['name' => 'Job', 'slug' => 'job']);
+        $internshipCategory = Category::create(['name' => 'Internship', 'slug' => 'internship']);
+        $organization = Organization::create(['name' => 'Tech Company', 'type' => 'Company']);
+        $country = Country::create(['name' => 'Ethiopia', 'code' => 'ET']);
+
+        $softwareJob = Opportunity::create([
+            'organization_id' => $organization->id,
+            'source_url' => 'https://example.com/software-job',
+            'category_id' => $jobCategory->id,
+            'country_id' => $country->id,
+            'title' => 'Senior Software Engineer',
+            'description' => 'Full stack software engineer position.',
+            'opportunity_type' => 'Job',
+            'status' => 'active',
+            'verification_status' => 'verified',
+            'ethiopian_eligibility' => 'eligible',
+            'deadline_status' => 'active',
+        ]);
+
+        $dataInternship = Opportunity::create([
+            'organization_id' => $organization->id,
+            'source_url' => 'https://example.com/data-internship',
+            'category_id' => $internshipCategory->id,
+            'country_id' => $country->id,
+            'title' => 'Data Science Internship',
+            'description' => 'Data science internship program.',
+            'opportunity_type' => 'Internship',
+            'status' => 'active',
+            'verification_status' => 'verified',
+            'ethiopian_eligibility' => 'eligible',
+            'deadline_status' => 'active',
+        ]);
+
+        // Generate embeddings
+        foreach ([$softwareJob, $dataInternship] as $opp) {
+            $semanticText = $this->textBuilder->buildFromOpportunity($opp);
+            $embedding = $this->embeddingService->generateEmbedding($semanticText);
+
+            if ($embedding === null) {
+                $this->markTestSkipped('Failed to generate test embedding');
+            }
+
+            $this->assertEquals(768, count($embedding), 'Embedding should have 768 dimensions for Gemini');
+
+            $opp->embedding = $embedding;
+            $opp->embedding_model = $this->embeddingService->getModel();
+            $opp->embedding_version = '1.0';
+            $opp->embedding_generated_at = now();
+            $opp->save();
+        }
+
+        // Test with explicit category filter - use lower similarity threshold for test
+        $results = $this->semanticSearchService->search('software engineer', [
+            'category' => 'Job'
+        ], 10, 0.0);
+
+        $this->assertTrue($results['success']);
+
+        // Should only find the job, not the internship
+        $this->assertGreaterThan(0, $results['data']->count());
+        $this->assertTrue($results['data']->every(fn($opp) => $opp->category_id === $jobCategory->id));
+    }
+
+    /**
+     * Test 9: Remote location filter works correctly with semantic search
+     */
+    public function test_remote_location_filter_works_correctly()
+    {
+        // Skip if embedding service is not available
+        if (!$this->embeddingService->isAvailable()) {
+            $this->markTestSkipped('Embedding service not available');
+        }
+
+        $category = Category::create(['name' => 'Job', 'slug' => 'job']);
+        $organization = Organization::create(['name' => 'Tech Company', 'type' => 'Company']);
+        $country = Country::create(['name' => 'Ethiopia', 'code' => 'ET']);
+
+        $remoteJob = Opportunity::create([
+            'organization_id' => $organization->id,
+            'source_url' => 'https://example.com/remote-job',
+            'category_id' => $category->id,
+            'country_id' => $country->id,
+            'title' => 'Remote Software Engineer',
+            'description' => 'Full stack software engineer remote position.',
+            'location_type' => 'remote',
+            'opportunity_type' => 'Job',
+            'status' => 'active',
+            'verification_status' => 'verified',
+            'ethiopian_eligibility' => 'eligible',
+            'deadline_status' => 'active',
+        ]);
+
+        $onsiteJob = Opportunity::create([
+            'organization_id' => $organization->id,
+            'source_url' => 'https://example.com/onsite-job',
+            'category_id' => $category->id,
+            'country_id' => $country->id,
+            'title' => 'Onsite Software Engineer',
+            'description' => 'Full stack software engineer onsite position.',
+            'location_type' => 'onsite',
+            'opportunity_type' => 'Job',
+            'status' => 'active',
+            'verification_status' => 'verified',
+            'ethiopian_eligibility' => 'eligible',
+            'deadline_status' => 'active',
+        ]);
+
+        // Generate embeddings
+        foreach ([$remoteJob, $onsiteJob] as $opp) {
+            $semanticText = $this->textBuilder->buildFromOpportunity($opp);
+            $embedding = $this->embeddingService->generateEmbedding($semanticText);
+
+            if ($embedding === null) {
+                $this->markTestSkipped('Failed to generate test embedding');
+            }
+
+            $this->assertEquals(768, count($embedding), 'Embedding should have 768 dimensions for Gemini');
+
+            $opp->embedding = $embedding;
+            $opp->embedding_model = $this->embeddingService->getModel();
+            $opp->embedding_version = '1.0';
+            $opp->embedding_generated_at = now();
+            $opp->save();
+        }
+
+        // Search with remote filter - use lower similarity threshold for test
+        $results = $this->semanticSearchService->search('software engineer', [
+            'location_type' => 'remote'
+        ], 10, 0.0);
+
+        $this->assertTrue($results['success']);
+
+        // Should only find remote jobs
+        $this->assertGreaterThan(0, $results['data']->count());
+        $this->assertTrue($results['data']->every(fn($opp) => strtolower($opp->location_type) === 'remote'));
+    }
+
+    /**
+     * Test 10: Gemini embedding service configuration
      */
     public function test_gemini_embedding_service_configuration()
     {
         // Test that it uses Gemini configuration
         $this->assertEquals('gemini-embedding-001', $this->embeddingService->getModel());
         $this->assertEquals(768, $this->embeddingService->getDimension());
-        
+
         // Test that the service reports availability correctly
         $isAvailable = $this->embeddingService->isAvailable();
-        
+
         if (!config('services.gemini.key')) {
             $this->assertFalse($isAvailable, 'Service should not be available without API key');
         } else {

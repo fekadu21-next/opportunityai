@@ -29,7 +29,8 @@ class SearchController extends Controller
         // 3. Apply category filter
         if ($categoryName) {
             $dbQuery->whereHas('category', function ($q) use ($categoryName) {
-                $q->where('name', 'like', "%$categoryName%");
+                $q->where('name', 'ilike', "%$categoryName%")
+                  ->orWhere('slug', 'ilike', "%$categoryName%");
             });
         }
 

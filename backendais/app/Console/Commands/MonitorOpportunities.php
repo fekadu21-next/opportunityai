@@ -81,6 +81,15 @@ class MonitorOpportunities extends Command
                         } else {
                             $data['content_hash'] = $hash;
                         }
+
+                        // Repair path: if deadline or raw deadline was missing, re-extract from live content
+                        if (!$opportunity->deadline || !$opportunity->deadline_raw) {
+                            try {
+                                $deadlineService->revalidate($opportunity, $content);
+                            } catch (\Exception $e) {
+                                Log::warning('Monitor: content deadline re-extraction failed', ['id' => $opportunity->id, 'error' => $e->getMessage()]);
+                            }
+                        }
                     }
 
                     $opportunity->update($data);
@@ -142,6 +151,7 @@ class MonitorOpportunities extends Command
             'credible_application_domain' => $applicationChecked ? (bool) $fresh->application_url_verified : null,
             'external_application_domain' => $applicationChecked && !empty($fresh->apply_url) && !$fresh->application_url_verified,
             'deadline_found' => $fresh->deadline_status !== 'unavailable',
+            'rolling_deadline' => $fresh->deadline_status === 'active' && $fresh->deadline === null,
             'eligibility_found' => $fresh->ethiopian_eligibility !== 'unknown',
             'suspicious_domain' => $fresh->source_verification_status === 'suspicious',
             'inconsistent_organization' => $fresh->source_verification_status === 'suspicious',

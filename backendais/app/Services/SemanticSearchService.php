@@ -1,7 +1,5 @@
 <?php
-
 namespace App\Services;
-
 use App\Models\Opportunity;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -58,7 +56,6 @@ class SemanticSearchService
     {
         $cacheKey = 'query_embedding:' . md5($this->embeddingService->getModel() . '|' . $query);
         $cacheTtl = (int) config('opportunity.query_embedding_cache_ttl', config('opportunity.embedding_cache_ttl', 3600));
-
         if ($cacheTtl > 0) {
             $cached = Cache::get($cacheKey);
             if (is_array($cached)) {
@@ -92,7 +89,6 @@ class SemanticSearchService
 
         return $embedding;
     }
-
     protected function buildFilteredQuery(array $filters, bool $activeOnly = true): Builder
     {
         $query = Opportunity::query()->with(['category', 'country', 'organization']);
@@ -104,6 +100,13 @@ class SemanticSearchService
                 ->where(function (Builder $q) {
                     $q->whereNull('deadline_status')
                         ->orWhere('deadline_status', '!=', 'expired');
+                })
+                // Mirror the SQL keyword search: a row whose deadline has already
+                // passed must never be ranked into a live listing, otherwise the
+                // same opportunity reappears in one page and not the other.
+                ->where(function (Builder $q) {
+                    $q->whereNull('deadline')
+                        ->orWhere('deadline', '>=', now()->toDateString());
                 });
         }
 
@@ -112,7 +115,9 @@ class SemanticSearchService
         if (!empty($filters['category'])) {
             $category = $filters['category'];
             $query->whereHas('category', function (Builder $q) use ($category) {
-                $q->where('name', $category);
+                $q->where('name', $category)
+                    ->orWhere('slug', strtolower(rtrim($category, 's')))
+                    ->orWhereRaw('LOWER(name) = ?', [strtolower($category)]);
             });
         }
 
@@ -140,11 +145,48 @@ class SemanticSearchService
         if (!empty($filters['degree'])) {
             $degree = $filters['degree'];
             $like = '%' . $this->escapeLike($degree) . '%';
-            $query->where(function (Builder $q) use ($like) {
-                $q->where('degree', $this->likeOperator(), $like)
-                    ->orWhere('study_level', $this->likeOperator(), $like)
-                    ->orWhere('title', $this->likeOperator(), $like);
-            });
+            $structuredOnly = ($filters['degree_source'] ?? null) === 'route';
+
+            if ($structuredOnly) {
+                $query->where(function (Builder $q) use ($like) {
+                    $q->where('degree', $this->likeOperator(), $like)
+                        ->orWhere('study_level', $this->likeOperator(), $like);
+                });
+            } else {
+                $conflictingDegrees = match (strtolower($degree)) {
+                    'master', 'masters' => ['Bachelor', 'Undergraduate'],
+                    'bachelor', 'undergraduate' => ['Master', 'PhD', 'Doctorate'],
+                    'phd', 'doctorate' => ['Bachelor', 'Undergraduate'],
+                    default => [],
+                };
+
+                $query->where(function (Builder $q) use ($like) {
+                    $q->where('degree', $this->likeOperator(), $like)
+                        ->orWhere('study_level', $this->likeOperator(), $like)
+                        ->orWhere('title', $this->likeOperator(), $like)
+                        ->orWhere('description', $this->likeOperator(), $like)
+                        ->orWhere(function (Builder $sub) {
+                            $sub->whereNull('degree')->whereNull('study_level');
+                        });
+                });
+
+                if (!empty($conflictingDegrees)) {
+                    $query->where(function (Builder $q) use ($conflictingDegrees, $like) {
+                        $q->whereNull('degree')
+                            ->orWhere(function (Builder $sub) use ($conflictingDegrees, $like) {
+                                $sub->whereNotIn('degree', $conflictingDegrees)
+                                    ->orWhere('degree', $this->likeOperator(), $like);
+                            });
+                    });
+                    $query->where(function (Builder $q) use ($conflictingDegrees, $like) {
+                        $q->whereNull('study_level')
+                            ->orWhere(function (Builder $sub) use ($conflictingDegrees, $like) {
+                                $sub->whereNotIn('study_level', $conflictingDegrees)
+                                    ->orWhere('study_level', $this->likeOperator(), $like);
+                            });
+                    });
+                }
+            }
         }
 
         if (!empty($filters['funding'])) {
@@ -297,14 +339,14 @@ class SemanticSearchService
         $scopeLower = strtolower($countryScope);
 
         if (in_array($scopeLower, ['europe', 'eu', 'european'], true)) {
-            $europeanCountries = ['Germany', 'United Kingdom', 'Netherlands', 'France', 'Switzerland', 'Sweden', 'Spain', 'Italy', 'Poland', 'Ireland', 'Belgium', 'Austria', 'Norway', 'Finland', 'Denmark', 'Czech Republic', 'Portugal'];
+            $europeanCountries = ['Germany', 'United Kingdom', 'Netherlands', 'France', 'Switzerland', 'Sweden', 'Spain', 'Italy', 'Poland', 'Ireland', 'Belgium', 'Austria', 'Norway', 'Finland', 'Denmark', 'Czech Republic', 'Portugal', 'Hungary', 'Greece', 'Romania'];
             $query->where(function (Builder $q) use ($europeanCountries) {
                 $q->whereHas('country', function (Builder $c) use ($europeanCountries) {
                     $c->whereIn('name', $europeanCountries)
                         ->orWhere('name', $this->likeOperator(), '%Europe%');
                 })
                     ->orWhere('title', $this->likeOperator(), '%Europe%')
-                    ->orWhere('location_type', 'remote');
+                    ->orWhere('description', $this->likeOperator(), '%Europe%');
             });
             return;
         }

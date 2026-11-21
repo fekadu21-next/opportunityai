@@ -57,6 +57,16 @@ class FetchOpportunityService
     }
 
     /**
+     * Ethiopia-first queries for National (Ethiopian) browse pages. Generic
+     * multi-strategy sets put trusted/global/job-board first, which rarely
+     * surface Ethiopian postings; these templates target them directly.
+     */
+    public function generateEthiopiaQueries(?string $category, ?string $degree, ?string $field): array
+    {
+        return $this->queryGenerator->ethiopiaQueries($category, $degree, $field);
+    }
+
+    /**
      * Search one query, persist candidate URLs, and dispatch processing.
      *
      * Search API results are only candidate URLs: each one is normalized,
@@ -118,14 +128,6 @@ class FetchOpportunityService
                 if ($runSync) {
                     (new ExtractOpportunityJob($searchResult, true))
                         ->handle(app(OpportunityPipelineService::class));
-
-                    // Respect the per-domain crawl delay between consecutive
-                    // candidates so the same host's rate-limit slot refreshes and
-                    // later posts from the same board are not rejected.
-                    $delayMicros = (int) config('opportunity.crawl_delay_seconds', 2) * 1_000_000;
-                    if ($delayMicros > 0) {
-                        usleep($delayMicros);
-                    }
                 } else {
                     ExtractOpportunityJob::dispatch($searchResult, false);
                 }

@@ -1,7 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { MapPin, ExternalLink, GraduationCap, Briefcase, Globe2, Banknote, Calendar, Activity, ArrowLeft } from 'lucide-react';
+import { MapPin, ExternalLink, GraduationCap, Briefcase, Globe2, Banknote, Calendar, Activity, ArrowLeft, Clock, ShieldCheck, Info, Trophy, BookOpen, Building2 } from 'lucide-react';
 import api from '../lib/axios';
+import {
+  describeDeadline,
+  describeLocation,
+  describeEligibility,
+  eligibilityBadgeStyle,
+  isDeadlinePassed,
+  ELIGIBILITY_HINTS,
+} from '../lib/opportunityDisplay';
 
 const DetailBlock = ({ title, children }) => {
   if (!children) return null;
@@ -64,13 +72,11 @@ export const OpportunityDetail = () => {
     if (!catName) return Globe2;
     const n = catName.toLowerCase();
     if (n.includes('scholarship')) return GraduationCap;
-    if (n.includes('job')) return Briefcase;
+    if (n.includes('internship')) return Briefcase;
+    if (n.includes('job')) return Building2;
+    if (n.includes('training')) return BookOpen;
+    if (n.includes('competition') || n.includes('contest') || n.includes('hackathon')) return Trophy;
     return Globe2;
-  };
-
-  const formatDeadline = (deadline) => {
-    if (!deadline) return 'Open';
-    return typeof deadline === 'string' ? deadline.split('T')[0] : deadline;
   };
 
   if (loading) {
@@ -94,6 +100,9 @@ export const OpportunityDetail = () => {
 
   const Icon = getIcon(opportunity.category?.name);
   const tags = Array.isArray(opportunity.tags) ? opportunity.tags : [];
+  const deadlineInfo = describeDeadline(opportunity);
+  const deadlineClosed = isDeadlinePassed(opportunity);
+  const eligibility = opportunity.ethiopian_eligibility ?? 'unknown';
 
   return (
     <div className="min-h-screen bg-slate-50 py-12 px-4 sm:px-6 lg:px-8">
@@ -125,10 +134,7 @@ export const OpportunityDetail = () => {
               <div className="flex flex-wrap gap-x-6 gap-y-3">
                 <div className="flex items-center gap-2 text-slate-600">
                   <MapPin className="h-5 w-5 text-slate-400" />
-                  <span className="font-medium">{opportunity.country?.name || 'Worldwide'}</span>
-                  {opportunity.location_type && (
-                    <span className="text-slate-400 capitalize">({opportunity.location_type})</span>
-                  )}
+                  <span className="font-medium">{describeLocation(opportunity)}</span>
                 </div>
                 <div className="flex items-center gap-2 text-slate-600">
                   <Banknote className="h-5 w-5 text-emerald-500" />
@@ -137,13 +143,44 @@ export const OpportunityDetail = () => {
                 {opportunity.degree && (
                   <div className="flex items-center gap-2 text-slate-600">
                     <GraduationCap className="h-5 w-5 text-indigo-500" />
-                    <span className="font-medium">{opportunity.degree}</span>
+                    <span className="font-medium">Study level: {opportunity.degree}</span>
                   </div>
                 )}
-                <div className="flex items-center gap-2 text-slate-600">
+                <div
+                  className="flex items-center gap-2 text-slate-600"
+                  title={
+                    deadlineInfo.kind === 'none'
+                      ? 'The source page did not publish a closing date. Confirm it on the official page before applying.'
+                      : undefined
+                  }
+                >
                   <Calendar className="h-5 w-5 text-orange-500" />
-                  <span className="font-medium">Deadline: {formatDeadline(opportunity.deadline)}</span>
+                  <span className={`font-medium ${deadlineClosed ? 'text-red-600' : ''}`}>
+                    Deadline: {deadlineInfo.text}
+                  </span>
                 </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2 mt-4">
+                <span
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold border ${eligibilityBadgeStyle(eligibility)}`}
+                  title={ELIGIBILITY_HINTS[eligibility] ?? ELIGIBILITY_HINTS.unknown}
+                >
+                  <Globe2 className="h-3 w-3" />
+                  {describeEligibility(eligibility)}
+                </span>
+                {opportunity.eligibility_reasoning && (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
+                    <Info className="h-3 w-3" />
+                    {opportunity.eligibility_reasoning}
+                  </span>
+                )}
+                {deadlineClosed && (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-bold bg-red-50 text-red-700 border border-red-300">
+                    <Clock className="h-3 w-3" />
+                    This opportunity has closed
+                  </span>
+                )}
               </div>
 
               {tags.length > 0 && (
@@ -185,9 +222,19 @@ export const OpportunityDetail = () => {
             <button
               type="button"
               onClick={handleApply}
-              className="inline-flex items-center gap-2 px-8 py-4 rounded-xl bg-blue-600 text-white font-bold text-lg hover:bg-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-100 transition-all shadow-sm"
+              disabled={deadlineClosed}
+              title={
+                deadlineClosed
+                  ? 'The closing date for this opportunity has passed'
+                  : 'Open the official application page'
+              }
+              className={`inline-flex items-center gap-2 px-8 py-4 rounded-xl text-lg font-bold transition-all shadow-sm ${deadlineClosed
+                ? 'bg-slate-200 text-slate-500 border border-slate-300 cursor-not-allowed shadow-none'
+                : 'bg-blue-600 text-white hover:bg-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-100'
+                }`}
             >
-              Apply Now <ExternalLink className="h-5 w-5" />
+              {deadlineClosed ? 'Closed' : 'Apply Now'}{' '}
+              {deadlineClosed ? <Clock className="h-5 w-5" /> : <ExternalLink className="h-5 w-5" />}
             </button>
           </div>
         </div>

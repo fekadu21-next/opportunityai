@@ -34,9 +34,9 @@ class TrustScoreService
             $score += 10;
             $reasons[] = 'Credible application domain';
         }
-        if (!empty($evidence['deadline_found'])) {
+        if (!empty($evidence['deadline_found']) || !empty($evidence['rolling_deadline'])) {
             $score += 10;
-            $reasons[] = 'Deadline found';
+            $reasons[] = !empty($evidence['rolling_deadline']) ? 'Active rolling deadline' : 'Deadline found';
         }
         if (!empty($evidence['eligibility_found'])) {
             $score += 5;

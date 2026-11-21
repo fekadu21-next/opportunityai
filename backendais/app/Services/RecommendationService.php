@@ -68,9 +68,7 @@ class RecommendationService
                     ],
 
 
-                    array_merge($scores, [
-                        'reason'=> "Matched based on your profile"
-                    ])
+                    array_merge(['reason' => "Matched based on your profile"], $scores)
 
                 );
 
@@ -115,7 +113,7 @@ class RecommendationService
                     if($scores['match_score'] >= 50) {
                         $recommendations[] = Recommendation::updateOrCreate(
                             ['user_id' => $user->id, 'opportunity_id' => $opportunity->id],
-                            array_merge($scores, ['reason' => "Matched based on your profile"])
+                            array_merge(['reason' => "Matched based on your profile"], $scores)
                         );
                     }
                 }

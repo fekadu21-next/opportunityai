@@ -65,6 +65,8 @@ class TrustedSourceService
             'scholarship' => 'scholarship fellowship grant',
             'job' => 'job career employment vacancy',
             'internship' => 'internship trainee placement',
+            'training' => 'training program course bootcamp workshop',
+            'competition' => 'competition contest hackathon challenge award',
         ];
 
         return $patterns[strtolower($category)] ?? '';
@@ -126,6 +128,16 @@ class TrustedSourceService
                     "{$keyword} paid internship",
                     "{$keyword} international internship program",
                     "{$keyword} professional internship",
+                ],
+                'training' => [
+                    "{$keyword} training program 2026",
+                    "{$keyword} professional certification training",
+                    "{$keyword} free training bootcamp",
+                ],
+                'competition' => [
+                    "{$keyword} competition 2026",
+                    "{$keyword} global hackathon challenge",
+                    "{$keyword} student contest award",
                 ],
             ];
 

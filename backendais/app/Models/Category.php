@@ -12,4 +12,9 @@ class Category extends Model
         'description',
         'is_active',
     ];
+
+    public function opportunities()
+    {
+        return $this->hasMany(Opportunity::class);
+    }
 }

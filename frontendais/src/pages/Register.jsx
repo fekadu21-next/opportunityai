@@ -69,7 +69,7 @@ export const Register = () => {
         formData.password,
         formData.password_confirmation
       );
-      navigate('/dashboard');
+      navigate('/verify-email');
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to create account. Please try again.');
     } finally {

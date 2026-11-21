@@ -12,9 +12,16 @@ use App\Http\Controllers\Api\RecommendationController;
 use App\Http\Controllers\TrustedSourceController;
 use App\Http\Controllers\FieldOfStudyController;
 
+use App\Http\Controllers\Api\VerificationController;
+
 // Public routes
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login']);
+
+// Email verification public link receiver (signed URL from email)
+Route::get('/email/verify/{id}/{hash}', [VerificationController::class, 'verify'])
+    ->middleware(['signed', 'throttle:6,1'])
+    ->name('verification.verify');
 
 Route::get('/countries', [CountryController::class, 'index']);
 Route::get('/skills', [SkillController::class, 'index']); // Public/User readable
@@ -33,9 +40,15 @@ Route::middleware('auth:sanctum')->group(function(){
 
 // Protected routes
 Route::middleware('auth:sanctum')->group(function () {
-    // Auth
+    // Auth & Email Verification
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [AuthController::class, 'me']);
+    Route::post('/email/verification-notification', [VerificationController::class, 'send'])
+        ->middleware('throttle:6,1');
+    Route::post('/email/change', [VerificationController::class, 'changeEmail'])
+        ->middleware('throttle:6,1');
+    Route::get('/email/status', [VerificationController::class, 'status']);
+    Route::post('/email/quick-verify', [VerificationController::class, 'quickVerify']);
 
     // Profile
     Route::get('/profile', [ProfileController::class, 'show']);
@@ -47,6 +60,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // User Skills (Authenticated User's Skills)
     Route::get('/user-skills', [UserSkillController::class, 'index']);
     Route::post('/user-skills', [UserSkillController::class, 'store']);
+    Route::post('/user-skills/bulk', [UserSkillController::class, 'syncBulk']);
     Route::put('/user-skills/{userSkill}', [UserSkillController::class, 'update']);
     Route::delete('/user-skills/{userSkill}', [UserSkillController::class, 'destroy']);
 

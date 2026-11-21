@@ -29,7 +29,11 @@ class DiscoverOpportunities extends Command
         );
 
         $this->info('3/3 Generating vector embeddings for new opportunities...');
-        \Illuminate\Support\Facades\Artisan::call('opportunities:generate-embeddings');
+        // In queue mode, embed via the workers too so the scheduler process
+        // never blocks on Gemini. In sync mode run it directly.
+        \Illuminate\Support\Facades\Artisan::call(
+            $runSync ? 'opportunities:generate-embeddings' : 'opportunities:generate-embeddings --queue'
+        );
 
         $this->info('Opportunity discovery and sync finished successfully.');
 

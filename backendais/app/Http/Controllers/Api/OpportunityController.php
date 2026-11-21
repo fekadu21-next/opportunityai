@@ -38,7 +38,8 @@ class OpportunityController extends Controller
 
         if ($category) {
             $query->whereHas('category', function($q) use ($category) {
-                $q->where('name', $category);
+                $q->whereRaw('LOWER(name) = ?', [strtolower($category)])
+                  ->orWhereRaw('LOWER(slug) = ?', [strtolower($category)]);
             });
         }
 

@@ -73,14 +73,30 @@ export const Layout = () => {
               <div>
                 <h3 className="text-xs font-bold tracking-widest text-slate-500 uppercase">Explore</h3>
                 <ul className="mt-4 space-y-2.5">
-                  <li className="text-sm text-slate-300 font-medium list-none flex items-center gap-2">
-                    <span className="h-1 w-1 rounded-full bg-blue-500" /> Scholarships
+                  <li>
+                    <Link to="/scholarships/undergraduate" className="text-sm text-slate-300 hover:text-white transition-colors flex items-center gap-2">
+                      <span className="h-1 w-1 rounded-full bg-blue-500" /> Scholarships
+                    </Link>
                   </li>
-                  <li className="text-sm text-slate-300 font-medium list-none flex items-center gap-2">
-                    <span className="h-1 w-1 rounded-full bg-indigo-500" /> Internships
+                  <li>
+                    <Link to="/internships/national" className="text-sm text-slate-300 hover:text-white transition-colors flex items-center gap-2">
+                      <span className="h-1 w-1 rounded-full bg-indigo-500" /> Internships
+                    </Link>
                   </li>
-                  <li className="text-sm text-slate-300 font-medium list-none flex items-center gap-2">
-                    <span className="h-1 w-1 rounded-full bg-purple-500" /> Graduate Jobs
+                  <li>
+                    <Link to="/jobs/national" className="text-sm text-slate-300 hover:text-white transition-colors flex items-center gap-2">
+                      <span className="h-1 w-1 rounded-full bg-teal-500" /> Graduate Jobs
+                    </Link>
+                  </li>
+                  <li>
+                    <Link to="/training/national" className="text-sm text-slate-300 hover:text-white transition-colors flex items-center gap-2">
+                      <span className="h-1 w-1 rounded-full bg-purple-500" /> Training Programs
+                    </Link>
+                  </li>
+                  <li>
+                    <Link to="/competitions/international" className="text-sm text-slate-300 hover:text-white transition-colors flex items-center gap-2">
+                      <span className="h-1 w-1 rounded-full bg-amber-500" /> Competitions & Hackathons
+                    </Link>
                   </li>
                 </ul>
               </div>

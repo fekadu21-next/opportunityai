@@ -11,6 +11,8 @@ class UserResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'email' => $this->email,
+            'email_verified' => !is_null($this->email_verified_at),
+            'email_verified_at' => $this->email_verified_at,
             'role' => $this->whenLoaded('role', function () {
                 return [
                     'id' => $this->role->id,

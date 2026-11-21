@@ -25,6 +25,18 @@ class Profile extends Model
         'certifications',
         'portfolio_urls',
         'languages',
+        'current_status',
+        'skill_level',
+        'career_interests',
+        'interest_tags',
+        'preferred_opportunity_types',
+        'work_arrangement',
+        'preferred_regions',
+        'funding_preference',
+        'experience_level',
+        'start_timeline',
+        'weekly_hours',
+        'onboarding_completed',
     ];
 
     protected $casts = [
@@ -33,6 +45,11 @@ class Profile extends Model
         'certifications' => 'array',
         'portfolio_urls' => 'array',
         'languages' => 'array',
+        'career_interests' => 'array',
+        'interest_tags' => 'array',
+        'preferred_opportunity_types' => 'array',
+        'preferred_regions' => 'array',
+        'onboarding_completed' => 'boolean',
     ];
     /*
     |--------------------------------------------------------------------------

@@ -31,5 +31,8 @@ class DatabaseSeeder extends Seeder
 
     // ✅ ADD THIS LINE
     $this->call(CountrySeeder::class);
+    $this->call(CategoryOpportunitySeeder::class);
+    $this->call(SkillAndFieldOfStudySeeder::class);
+    $this->call(TrustedSourceSeeder::class);
 }
 }

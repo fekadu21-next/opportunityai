@@ -23,10 +23,20 @@ class AuthController extends Controller
         }
         $validated['password'] = Hash::make($validated['password']);
         $user = User::create($validated);
-        $user->load('role');
+        if (!$user->profile) {
+            $user->profile()->create();
+        }
+        $user->load(['role', 'profile']);
         $token = $user->createToken('auth_token')->plainTextToken;
+
+        try {
+            $user->sendEmailVerificationNotification();
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Failed sending verification email: ' . $e->getMessage());
+        }
+
         return response()->json([
-            'message' => 'User registered successfully',
+            'message' => 'User registered successfully. Please verify your email.',
             'user' => new UserResource($user),
             'token' => $token,
         ], 201);

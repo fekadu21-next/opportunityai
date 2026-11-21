@@ -276,31 +276,14 @@ class EligibilityService
 
         /*
         |--------------------------------------------------------------------------
-        | 8. No eligibility information
+        | 8. Remote / virtual opportunity
         |--------------------------------------------------------------------------
-        */
-
-        if (
-            trim($text) === '' ||
-            $this->mentions($low, [
-                'no eligibility requirements listed',
-                'eligibility not specified',
-                'eligibility requirements not specified',
-                'eligibility information is not available',
-                'no citizenship requirements listed',
-            ])
-        ) {
-            return [
-                'status' => 'unknown',
-                'reasoning' =>
-                    'Eligibility requirements are not stated on the opportunity page.',
-            ];
-        }
-
-        /*
-        |--------------------------------------------------------------------------
-        | 9. Check if it's a Remote/Virtual Opportunity
-        |--------------------------------------------------------------------------
+        |
+        | This check MUST run before the "nothing was stated" verdict below.
+        | Job-board pages for international roles almost never print a
+        | citizenship statement, so they used to fall through to rule 9 and get
+        | parked on "unknown" even when the listing said "remote worldwide".
+        |
         */
 
         if ($this->mentions($low, [
@@ -318,7 +301,48 @@ class EligibilityService
 
         /*
         |--------------------------------------------------------------------------
-        | 10. Eligibility exists but Ethiopia cannot be determined
+        | 9. Source explicitly states there are no restrictions
+        |--------------------------------------------------------------------------
+        |
+        | "No eligibility requirements listed" is a positive statement that the
+        | opportunity is unrestricted, which is a different (and more useful)
+        | answer than "we could not tell".
+        |
+        */
+
+        if ($this->mentions($low, [
+            'no eligibility requirements listed',
+            'eligibility not specified',
+            'eligibility requirements not specified',
+            'eligibility information is not available',
+            'no citizenship requirements listed',
+            'open to everyone',
+            'no restrictions',
+        ])) {
+            return [
+                'status' => 'potentially_eligible',
+                'reasoning' =>
+                    'The source lists no eligibility or citizenship restrictions, so Ethiopian applicants are not excluded.',
+            ];
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | 10. Nothing at all was extracted
+        |--------------------------------------------------------------------------
+        */
+
+        if (trim($text) === '') {
+            return [
+                'status' => 'unknown',
+                'reasoning' =>
+                    'No eligibility information was found on the opportunity page, so Ethiopian eligibility cannot be determined.',
+            ];
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | 11. Eligibility exists but Ethiopia cannot be determined
         |--------------------------------------------------------------------------
         */
 
@@ -342,6 +366,11 @@ class EligibilityService
             $extracted['eligibility_requirements'] ?? null,
             $extracted['citizenship_requirements'] ?? null,
             $extracted['description'] ?? null,
+            // The pipeline already classifies remote/hybrid/onsite. A remote
+            // role is strong evidence that location does not restrict the
+            // applicant pool, and it is frequently the ONLY eligibility signal
+            // on a job-board page.
+            $extracted['location_type'] ?? null,
         ];
 
         if (

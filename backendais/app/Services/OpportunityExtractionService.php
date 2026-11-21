@@ -84,7 +84,7 @@ IMPORTANT RULES:
 Extract these exact fields in JSON format:
 {
   "is_opportunity": true or false,
-  "opportunity_type": "scholarship" | "internship" | "job" | null,
+  "opportunity_type": "scholarship" | "internship" | "job" | "training" | "competition" | null,
   "title": "string or null",
   "description": "string or null",
   "organization": "the REAL name of the organization/university/company offering the opportunity, or null",
@@ -98,7 +98,8 @@ Extract these exact fields in JSON format:
   "education_requirements": "string or null",
   "experience_requirements": "string or null",
   "language_requirements": "string or null",
-  "deadline": "YYYY-MM-DD or null",
+  "deadline": "YYYY-MM-DD or null (the specific closing date if mentioned, or null if rolling/open until filled/not stated)",
+  "deadline_raw": "exact deadline or closing date text as stated on the page, e.g. '15 March 2026', 'March 31, 2026', 'Rolling', 'Open until filled', 'Ongoing', or null if not stated",
   "published_at": "YYYY-MM-DD or null",
   "official_url": "string or null",
   "application_url": "direct application/apply URL if one appears on the page, or null",
@@ -129,7 +130,7 @@ PROMPT;
 
         if (($data['is_opportunity'] ?? false) === true) {
             $type = $data['opportunity_type'] ?? null;
-            if (!$type || !in_array($type, ['scholarship', 'internship', 'job'], true)) {
+            if (!$type || !in_array($type, ['scholarship', 'internship', 'job', 'training', 'competition'], true)) {
                 $errors[] = 'Invalid or missing opportunity_type';
             }
 
@@ -156,11 +157,9 @@ PROMPT;
             }
         }
 
-        foreach (['deadline', 'published_at'] as $dateField) {
-            if (isset($data[$dateField]) && $data[$dateField] !== null && !$this->isValidDate($data[$dateField])) {
-                $errors[] = "Invalid {$dateField} format";
-            }
-        }
+        // Date validation is non-fatal: dates are normalized and parsed in normalize()
+        // If a date string cannot be parsed into ISO, it is kept in deadline_raw
+        // without failing the entire extraction.
 
         if (isset($data['eligible_countries']) && !is_array($data['eligible_countries'])) {
             $errors[] = 'eligible_countries must be an array';
@@ -187,8 +186,25 @@ PROMPT;
         $data['organization'] = $this->cleanText($data['organization'] ?? null);
         $data['field'] = $this->cleanText($data['field'] ?? null);
         $data['location'] = $this->cleanText($data['location'] ?? null);
+
+        // Preserve raw deadline text before normalization
+        $rawDeadline = $this->cleanText($data['deadline_raw'] ?? null) ?: $this->cleanText($data['deadline'] ?? null);
+        $data['deadline_raw'] = $rawDeadline;
+
+        // Normalize deadline to ISO format if possible
         $data['deadline'] = $this->cleanText($data['deadline'] ?? null);
+        if ($data['deadline'] !== null) {
+            $normalizedDeadline = $this->parseFlexibleDate($data['deadline']);
+            $data['deadline'] = $normalizedDeadline; // null if unparseable or rolling
+        }
+
+        // Normalize published_at to ISO format
         $data['published_at'] = $this->cleanText($data['published_at'] ?? null);
+        if ($data['published_at'] !== null) {
+            $normalizedPublished = $this->parseFlexibleDate($data['published_at']);
+            $data['published_at'] = $normalizedPublished;
+        }
+
         $data['application_url'] = $this->cleanText($data['application_url'] ?? null);
 
         $data['eligible_countries'] = array_values(array_filter(
@@ -207,7 +223,7 @@ PROMPT;
     {
         return ($data['is_opportunity'] ?? false) === true
             && !empty($data['title'])
-            && in_array($data['opportunity_type'] ?? null, ['scholarship', 'internship', 'job'], true);
+            && in_array($data['opportunity_type'] ?? null, ['scholarship', 'internship', 'job', 'training', 'competition'], true);
     }
 
     /**
@@ -236,7 +252,7 @@ PROMPT;
             'is_opportunity', 'opportunity_type', 'title', 'description', 'organization',
             'field', 'study_level', 'location', 'funding', 'eligibility_requirements',
             'eligible_countries', 'citizenship_requirements', 'education_requirements',
-            'experience_requirements', 'language_requirements', 'deadline', 'published_at',
+            'experience_requirements', 'language_requirements', 'deadline', 'deadline_raw', 'published_at',
             'official_url', 'application_url', 'application_method',
         ];
 
@@ -255,9 +271,149 @@ PROMPT;
         return mb_substr($text, 0, 1000);
     }
 
-    private function isValidDate(string $date): bool
+    public function isValidDate(string $date): bool
     {
-        return (bool) preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) && strtotime($date) !== false;
+        $parsed = $this->parseFlexibleDate($date);
+        return $parsed !== null;
+    }
+
+    /**
+     * Parse date from various formats and normalize to ISO format (YYYY-MM-DD).
+     * Supports: "15 March 2026", "30/06/2026", "March 15, 2026", "March 2026", etc.
+     */
+    public function parseFlexibleDate(string $date): ?string
+    {
+        $raw = trim($date);
+        if ($raw === '' || in_array(strtolower($raw), ['null', 'none', 'unknown', 'n/a', 'tbd', 'open', 'ongoing', 'rolling', 'open until filled'], true)) {
+            return null;
+        }
+
+        // Clean common prefixes, prepositions and noise
+        $cleaned = preg_replace('/^(deadline|application deadline|apply by|closing date|closes on|due date|by|before|on|until|posted on|updated)[:\s]+/i', '', $raw);
+        $cleaned = trim($cleaned, " \t\n\r\0\x0B.,;:-");
+
+        // Try standard ISO regex first (YYYY-MM-DD or YYYY/MM/DD)
+        if (preg_match('/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})$/', $cleaned, $m)) {
+            if (checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
+                return sprintf('%04d-%02d-%02d', $m[1], $m[2], $m[3]);
+            }
+        }
+
+        // Try European / common numeric dates (DD-MM-YYYY or DD/MM/YYYY)
+        if (preg_match('/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})$/', $cleaned, $m)) {
+            // First treat as day/month/year
+            if (checkdate((int) $m[2], (int) $m[1], (int) $m[3])) {
+                return sprintf('%04d-%02d-%02d', $m[3], $m[2], $m[1]);
+            }
+            // Else treat as month/day/year (US format)
+            if (checkdate((int) $m[1], (int) $m[2], (int) $m[3])) {
+                return sprintf('%04d-%02d-%02d', $m[3], $m[1], $m[2]);
+            }
+        }
+
+        // Try common date formats
+        $formats = [
+            'd F Y',      // 15 March 2026
+            'F d, Y',     // March 15, 2026
+            'F d Y',      // March 15 2026
+            'd M Y',      // 15 Mar 2026
+            'M d, Y',     // Mar 15, 2026
+            'M d Y',      // Mar 15 2026
+            'F jS, Y',    // March 15th, 2026
+            'jS F Y',     // 15th March 2026
+            'jS M Y',     // 15th Mar 2026
+            'd/m/Y',      // 30/06/2026
+            'm/d/Y',      // 06/30/2026
+            'Y-m-d',      // 2026-03-15 (ISO)
+            'Y/m/d',      // 2026/03/15
+            'Y.m.d',      // 2026.03.15
+            'd.m.Y',      // 15.03.2026
+            'd-m-Y',      // 15-03-2026
+        ];
+
+        foreach ($formats as $format) {
+            try {
+                $parsed = \Carbon\Carbon::createFromFormat($format, $cleaned);
+                if ($parsed !== false) {
+                    return $parsed->format('Y-m-d');
+                }
+            } catch (\Exception $e) {
+                continue;
+            }
+        }
+
+        // Try Month and Year (e.g. "March 2026" or "Nov 2026" -> set to end of month)
+        $monthYearFormats = ['F Y', 'M Y'];
+        foreach ($monthYearFormats as $format) {
+            try {
+                $parsed = \Carbon\Carbon::createFromFormat($format, $cleaned);
+                if ($parsed !== false) {
+                    return $parsed->endOfMonth()->format('Y-m-d');
+                }
+            } catch (\Exception $e) {
+                continue;
+            }
+        }
+
+        // Try strtotime as fallback
+        $timestamp = strtotime($cleaned);
+        if ($timestamp !== false && $timestamp > 0) {
+            $year = (int) date('Y', $timestamp);
+            if ($year >= 2020 && $year <= 2040) {
+                return date('Y-m-d', $timestamp);
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Heuristic scanner for deadline patterns directly from HTML/page text.
+     *
+     * @return array{deadline: ?string, deadline_raw: ?string, status: string, reason: string}
+     */
+    public function extractDeadlinesFromContent(string $content): array
+    {
+        // 1. Check for rolling / ongoing indicators first
+        if (preg_match('/\b(rolling basis|open until filled|applications? reviewed on a rolling basis|ongoing|continuous recruitment|year-round)\b/i', $content, $m)) {
+            return [
+                'deadline' => null,
+                'deadline_raw' => trim($m[0]),
+                'status' => 'active',
+                'reason' => 'Rolling deadline (open until filled)',
+            ];
+        }
+
+        // 2. Scan for explicit deadline phrases with dates
+        $patterns = [
+            '/(?:application\s+deadline|deadline|closing\s+date|apply\s+by|closes\s+on|due\s+date)[:\s]+([0-9]{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]+\s+[0-9]{4})/i',
+            '/(?:application\s+deadline|deadline|closing\s+date|apply\s+by|closes\s+on|due\s+date)[:\s]+([A-Za-z]+\s+[0-9]{1,2}(?:st|nd|rd|th)?,?\s+[0-9]{4})/i',
+            '/(?:application\s+deadline|deadline|closing\s+date|apply\s+by|closes\s+on|due\s+date)[:\s]+([0-9]{4}[-\/.][0-9]{1,2}[-\/.][0-9]{1,2})/i',
+            '/(?:application\s+deadline|deadline|closing\s+date|apply\s+by|closes\s+on|due\s+date)[:\s]+([0-9]{1,2}[-\/.][0-9]{1,2}[-\/.][0-9]{4})/i',
+            '/(?:application\s+deadline|deadline|closing\s+date|apply\s+by|closes\s+on|due\s+date)[:\s]+([A-Za-z]+\s+[0-9]{4})/i',
+        ];
+
+        foreach ($patterns as $pattern) {
+            if (preg_match($pattern, $content, $matches)) {
+                $rawText = trim($matches[1]);
+                $parsed = $this->parseFlexibleDate($rawText);
+                if ($parsed !== null) {
+                    return [
+                        'deadline' => $parsed,
+                        'deadline_raw' => $rawText,
+                        'status' => 'active',
+                        'reason' => 'Extracted deadline (' . $parsed . ') from page content',
+                    ];
+                }
+            }
+        }
+
+        return [
+            'deadline' => null,
+            'deadline_raw' => null,
+            'status' => 'unavailable',
+            'reason' => 'No deadline provided on the page.',
+        ];
     }
 
     /**
@@ -279,6 +435,14 @@ PROMPT;
             'employment' => 'Job',
             'vacancy' => 'Job',
             'position' => 'Job',
+            'training' => 'Training',
+            'bootcamp' => 'Training',
+            'course' => 'Training',
+            'workshop' => 'Training',
+            'competition' => 'Competition',
+            'contest' => 'Competition',
+            'hackathon' => 'Competition',
+            'challenge' => 'Competition',
         ];
 
         $normalized = strtolower(trim($type));

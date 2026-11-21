@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Save, ArrowLeft, Loader2, Sparkles, GraduationCap, Briefcase, Globe2 } from 'lucide-react';
+import { Save, ArrowLeft, Loader2, Sparkles, GraduationCap, Briefcase, Globe2, BookOpen, Trophy } from 'lucide-react';
 import api from '../lib/axios';
 import { Button } from '../components/Button';
 
@@ -8,6 +8,8 @@ const INTEREST_OPTIONS = [
   { id: 'Scholarships', label: 'Scholarships', icon: GraduationCap, color: 'text-blue-600', bg: 'bg-blue-50', border: 'border-blue-200' },
   { id: 'Internships', label: 'Internships', icon: Globe2, color: 'text-indigo-600', bg: 'bg-indigo-50', border: 'border-indigo-200' },
   { id: 'Jobs', label: 'Jobs', icon: Briefcase, color: 'text-emerald-600', bg: 'bg-emerald-50', border: 'border-emerald-200' },
+  { id: 'Training', label: 'Training Programs', icon: BookOpen, color: 'text-purple-600', bg: 'bg-purple-50', border: 'border-purple-200' },
+  { id: 'Competitions', label: 'Competitions', icon: Trophy, color: 'text-amber-600', bg: 'bg-amber-50', border: 'border-amber-200' },
 ];
 
 export const Interests = () => {
@@ -96,7 +98,7 @@ export const Interests = () => {
         )}
 
         <form onSubmit={handleSubmit}>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-10">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-10">
             {INTEREST_OPTIONS.map((option) => {
               const isSelected = selectedInterests.includes(option.id);
               const Icon = option.icon;

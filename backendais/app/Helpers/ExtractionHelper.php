@@ -102,6 +102,12 @@ class ExtractionHelper
         if (preg_match('/\b(scholarship|fellowship|grant|bursary)\b/i', $titleLower)) {
             return 'Scholarship';
         }
+        if (preg_match('/\b(train|training|bootcamp|workshop|course)\b/i', $titleLower)) {
+            return 'Training';
+        }
+        if (preg_match('/\b(competition|contest|hackathon|challenge|olympiad)\b/i', $titleLower)) {
+            return 'Competition';
+        }
         if (preg_match('/\b(developer|engineer|job|jobs|manager|lead|architect|consultant|analyst|specialist)\b/i', $titleLower) && $type === 'Internship') {
             return 'Job';
         }

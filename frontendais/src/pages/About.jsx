@@ -1,170 +1,409 @@
-import React from 'react';
-import { Target, Compass, Sparkles, UserPlus, FileText, Cpu, CheckCircle, ShieldCheck, Globe, Zap } from 'lucide-react';
+import React from "react";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  BrainCircuit,
+  BriefcaseBusiness,
+  CheckCircle2,
+  GraduationCap,
+  Lightbulb,
+  Search,
+  Target,
+  Clock3,
+  FileText,
+  Globe2,
+} from "lucide-react";
 
 export const About = () => {
-  return (
-    <div className="min-h-screen w-full overflow-x-hidden bg-slate-50 text-slate-900 selection:bg-indigo-500/30">
-      
-      {/* ================= HEADER INTRO SECTION ================= */}
-      <section className="relative flex w-full flex-col items-center justify-center overflow-hidden px-4 pt-32 pb-24 sm:px-6 lg:px-8">
-        
-        {/* Vibrant Multi-color Animated Background */}
-        <div className="absolute inset-0 bg-gradient-to-br from-indigo-50 via-purple-50 to-emerald-50" />
-        <div className="absolute -left-20 -top-20 h-[600px] w-[600px] rounded-full bg-indigo-400/20 blur-[130px] mix-blend-multiply animate-[pulse_6s_ease-in-out_infinite] pointer-events-none" />
-        <div className="absolute right-0 top-10 h-[700px] w-[700px] rounded-full bg-purple-400/30 blur-[140px] mix-blend-multiply animate-[pulse_7s_ease-in-out_infinite] pointer-events-none" />
-        <div className="absolute left-1/2 bottom-0 h-[600px] w-[600px] -translate-x-1/2 rounded-full bg-emerald-400/20 blur-[120px] mix-blend-multiply pointer-events-none" />
+  const services = [
+    {
+      icon: GraduationCap,
+      title: "Scholarships & Education",
+      description:
+        "Discover scholarships, study programs, fellowships, and educational opportunities that match your goals.",
+      color: "bg-blue-50 text-blue-700 border border-blue-200/60",
+    },
+    {
+      icon: BriefcaseBusiness,
+      title: "Jobs & Internships",
+      description:
+        "Explore career opportunities, internships, graduate positions, and professional development programs.",
+      color: "bg-purple-50 text-purple-700 border border-purple-200/60",
+    },
+    {
+      icon: BrainCircuit,
+      title: "AI-Powered Matching",
+      description:
+        "Use your academic background, skills, interests, and goals to identify potentially relevant opportunities.",
+      color: "bg-indigo-50 text-indigo-700 border border-indigo-200/60",
+    },
+    {
+      icon: FileText,
+      title: "Eligibility Analysis",
+      description:
+        "Review application requirements, qualifications, and eligibility information before applying.",
+      color: "bg-emerald-50 text-emerald-700 border border-emerald-200/60",
+    },
+    {
+      icon: Clock3,
+      title: "Deadline Tracking",
+      description:
+        "Keep important application dates visible and organize your search around upcoming deadlines.",
+      color: "bg-amber-50 text-amber-700 border border-amber-200/60",
+    },
+    {
+      icon: Globe2,
+      title: "Opportunities in One Place",
+      description:
+        "Access organized opportunity information and available source links without searching every website individually.",
+      color: "bg-cyan-50 text-cyan-700 border border-cyan-200/60",
+    },
+  ];
 
-        <div className="absolute inset-0 opacity-[0.4] [background-image:radial-gradient(theme(colors.indigo.400)_1px,transparent_1px)] [background-size:24px_24px] [mask-image:linear-gradient(to_bottom,black_20%,transparent_90%)] pointer-events-none" />
-        
-        <div className="relative mx-auto max-w-4xl text-center flex flex-col items-center animate-in fade-in slide-in-from-bottom-6 duration-700 z-10">
-          <div className="inline-flex items-center gap-2 rounded-full bg-white/80 backdrop-blur-md px-4 py-2 text-xs font-bold uppercase tracking-wider text-indigo-700 border border-indigo-200 shadow-xl shadow-indigo-500/10 mb-8">
-            <Sparkles className="h-4 w-4 stroke-[2.5]" />
-            Democratizing Global Education
+  return (
+    <main className="min-h-screen overflow-hidden bg-white text-slate-900">
+      {/* HERO SECTION */}
+      <section className="relative isolate overflow-hidden bg-slate-950">
+        {/* Crisp natural hero background image */}
+        <div className="absolute inset-0 -z-20">
+          <img
+            src="/hero.jpg"
+            alt="Students learning and collaborating"
+            className="h-full w-full object-cover object-center"
+            fetchPriority="high"
+            onError={(e) => {
+              e.currentTarget.src = "https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=1920&q=85";
+            }}
+          />
+        </div>
+
+        {/* Clean, natural contrast overlay so the actual image is bright and clearly visible */}
+        <div className="absolute inset-0 -z-10 bg-slate-950/45" />
+        <div className="absolute inset-0 -z-10 bg-gradient-to-r from-slate-950/80 via-slate-950/40 to-transparent" />
+
+        <div className="mx-auto grid max-w-7xl items-center gap-12 px-5 py-24 sm:px-8 sm:py-28 lg:grid-cols-2 lg:gap-16 lg:px-10 lg:py-36">
+          {/* Hero text */}
+          <div className="max-w-2xl">
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-sm font-semibold text-indigo-100 backdrop-blur-sm">
+              <Lightbulb className="h-4 w-4 text-cyan-300" />
+              Discover opportunities. Build your future.
+            </div>
+
+            <h1 className="mt-7 text-4xl font-black leading-tight tracking-tight text-white sm:text-5xl lg:text-6xl drop-shadow-[0_2px_12px_rgba(0,0,0,0.85)]">
+              About
+              <span className="mt-2 block bg-gradient-to-r from-cyan-300 via-indigo-200 to-white bg-clip-text text-transparent">
+                Opportunity AI
+              </span>
+            </h1>
+
+            <p className="mt-6 text-base leading-8 text-slate-200 sm:text-lg drop-shadow-[0_1px_4px_rgba(0,0,0,0.6)]">
+              Your intelligent platform for discovering scholarships,
+              jobs, internships, training programs, and other opportunities.
+              We use AI-assisted search and analysis to help you find
+              relevant possibilities and make informed decisions about
+              your future.
+            </p>
+
+            <div className="mt-8 flex flex-col gap-4 sm:flex-row">
+              <a
+                href="/opportunities"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-6 py-3.5 font-bold text-indigo-950 transition-all hover:bg-cyan-100 hover:shadow-lg hover:-translate-y-0.5 active:scale-95"
+              >
+                Explore Opportunities
+                <ArrowRight className="h-5 w-5" />
+              </a>
+
+              <a
+                href="#our-services"
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-6 py-3.5 font-bold text-white transition-all hover:bg-white/20 backdrop-blur-sm hover:-translate-y-0.5 active:scale-95"
+              >
+                Our Services
+                <ArrowUpRight className="h-5 w-5" />
+              </a>
+            </div>
+
+            <div className="mt-8 flex flex-wrap gap-x-5 gap-y-3 text-sm text-slate-200">
+              <span className="flex items-center gap-2 drop-shadow">
+                <CheckCircle2 className="h-4 w-4 text-cyan-300" />
+                Smart discovery
+              </span>
+              <span className="flex items-center gap-2 drop-shadow">
+                <CheckCircle2 className="h-4 w-4 text-cyan-300" />
+                Personalized relevance
+              </span>
+            </div>
           </div>
-          <h1 className="text-5xl font-black sm:text-7xl tracking-tight text-slate-950 leading-[1.1]">
-            About <br />
-            <span className="bg-gradient-to-r from-indigo-600 via-purple-600 to-emerald-600 bg-clip-text text-transparent drop-shadow-sm">
-              Opportunity AI
-            </span>
-          </h1>
-          <p className="mt-8 text-lg sm:text-xl font-medium leading-relaxed text-slate-600 max-w-2xl">
-            We believe that global educational mobility shouldn't be governed by bureaucratic hurdles. Our AI architecture bridges the gap between raw potential and verified funding institutions worldwide.
-          </p>
+
+          {/* Hero visual: static glass card with crystal clear image */}
+          <div className="mx-auto w-full max-w-lg">
+            <div className="group rounded-3xl border border-white/25 bg-white/10 p-3 shadow-2xl shadow-black/40 backdrop-blur-md sm:p-4 transition-all duration-300 hover:border-white/40 hover:shadow-cyan-500/10 hover:-translate-y-1">
+              <div className="relative overflow-hidden rounded-2xl bg-slate-900 shadow-inner">
+                <img
+                  src="https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1000&q=85"
+                  alt="Students working together toward their goals"
+                  className="h-64 w-full object-cover sm:h-80 transition-transform duration-700 group-hover:scale-105"
+                  loading="lazy"
+                  onError={(e) => {
+                    e.currentTarget.style.display = "none";
+                  }}
+                />
+
+                {/* Subtle bottom gradient only behind text for clean legibility */}
+                <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/20 to-transparent" />
+
+                <div className="absolute bottom-0 left-0 right-0 p-6 sm:p-8">
+                  <p className="text-sm font-bold uppercase tracking-widest text-cyan-300 drop-shadow-sm">
+                    Your future, your opportunities
+                  </p>
+                  <h2 className="mt-3 text-2xl font-extrabold leading-tight text-white sm:text-3xl drop-shadow-sm">
+                    Find opportunities that move you forward.
+                  </h2>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3 p-2 pt-4">
+                <div className="rounded-xl bg-white/10 hover:bg-white/20 p-3 text-center transition-all duration-200 cursor-default hover:-translate-y-0.5">
+                  <GraduationCap className="mx-auto h-6 w-6 text-cyan-300" />
+                  <p className="mt-2 text-xs font-bold text-white">
+                    Education
+                  </p>
+                </div>
+
+                <div className="rounded-xl bg-white/10 hover:bg-white/20 p-3 text-center transition-all duration-200 cursor-default hover:-translate-y-0.5">
+                  <BriefcaseBusiness className="mx-auto h-6 w-6 text-purple-300" />
+                  <p className="mt-2 text-xs font-bold text-white">
+                    Careers
+                  </p>
+                </div>
+
+                <div className="rounded-xl bg-white/10 hover:bg-white/20 p-3 text-center transition-all duration-200 cursor-default hover:-translate-y-0.5">
+                  <BrainCircuit className="mx-auto h-6 w-6 text-emerald-300" />
+                  <p className="mt-2 text-xs font-bold text-white">
+                    AI Matching
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* ================= WHY THIS MATTERS (IMPORTANCE) ================= */}
-      <section className="relative mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:px-8 -mt-10 z-20">
-        <div className="bg-white/80 backdrop-blur-2xl rounded-[2.5rem] p-8 sm:p-12 shadow-[0_20px_50px_-20px_rgba(79,70,229,0.2)] border border-white flex flex-col md:flex-row gap-12 items-center relative overflow-hidden">
-          
-          <div className="absolute -right-20 -bottom-20 h-64 w-64 rounded-full bg-indigo-500/10 blur-3xl pointer-events-none" />
-          
-          <div className="flex-1 space-y-6">
-            <div className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 border border-emerald-200">
-              <ShieldCheck className="h-4 w-4" />
-              Transparency & Trust
-            </div>
-            <h2 className="text-3xl font-black tracking-tight text-slate-900">
-              Why This Page Is Crucial
+      {/* WHY OPPORTUNITY AI */}
+      <section className="px-5 py-20 sm:px-8 lg:px-10 lg:py-24">
+        <div className="mx-auto grid max-w-7xl items-center gap-12 lg:grid-cols-2 lg:gap-20">
+          <div>
+            <p className="text-sm font-bold uppercase tracking-widest text-indigo-600">
+              Why Opportunity AI?
+            </p>
+
+            <h2 className="mt-4 text-3xl font-black leading-tight tracking-tight text-slate-950 sm:text-4xl">
+              Finding the right opportunity should not be complicated.
             </h2>
-            <p className="text-base text-slate-600 font-medium leading-relaxed">
-              When users entrust us with their academic records, skill profiles, and career aspirations, establishing absolute trust is paramount. 
-              This transparency ensures every applicant understands exactly how our AI operates, how data is protected, and why our matching algorithms are built to eliminate bias.
-              We aren't just a search engine; we are a dedicated advocate for your global mobility.
+            <p className="mt-6 leading-8 text-slate-600">
+              Scholarships, jobs, and training programs are often
+              published across different websites. Understanding their
+              requirements and deadlines can take considerable time.
+            </p>
+
+            <p className="mt-4 leading-8 text-slate-600">
+              Opportunity AI aims to simplify this process by organizing
+              opportunity information, analyzing available requirements,
+              and helping users discover options that align with their
+              academic backgrounds, skills, and career goals.
             </p>
           </div>
 
-          <div className="flex-1 w-full relative">
-            <div className="absolute inset-0 bg-gradient-to-br from-indigo-200 to-purple-200 rounded-[2rem] blur-xl opacity-60 animate-pulse" />
-            <div className="relative bg-white/80 backdrop-blur-2xl rounded-[2.5rem] p-8 sm:p-10 border border-white/60 shadow-[0_20px_50px_-20px_rgba(79,70,229,0.15)]">
-               <div className="flex items-center justify-between mb-8">
-                 <div className="flex items-center gap-2">
-                   <div className="h-3 w-3 rounded-full bg-rose-400 shadow-sm" />
-                   <div className="h-3 w-3 rounded-full bg-amber-400 shadow-sm" />
-                   <div className="h-3 w-3 rounded-full bg-emerald-400 shadow-sm" />
-                 </div>
-                 <span className="text-xs font-black tracking-widest text-indigo-400 uppercase bg-indigo-50 px-3 py-1 rounded-full border border-indigo-100">System Integrity</span>
-               </div>
-               <div className="space-y-4">
-                 {[
-                   { label: 'Data Encryption', val: 'AES-256 Active', color: 'text-emerald-600 bg-emerald-50 border-emerald-100' },
-                   { label: 'Bias Mitigation', val: 'Neural Audited', color: 'text-indigo-600 bg-indigo-50 border-indigo-100' },
-                   { label: 'Matching Accuracy', val: '98.4% Verified', color: 'text-purple-600 bg-purple-50 border-purple-100' }
-                 ].map((stat, i) => (
-                   <div key={i} className="flex justify-between items-center border-b border-slate-100/60 pb-4">
-                     <span className="text-sm font-bold text-slate-500">{stat.label}</span>
-                     <span className={`text-xs font-black px-3 py-1 rounded-lg border shadow-sm ${stat.color}`}>{stat.val}</span>
-                   </div>
-                 ))}
-               </div>
+          <div className="group rounded-3xl border border-indigo-100 bg-gradient-to-br from-indigo-50/70 via-white to-cyan-50/50 p-7 sm:p-9 shadow-sm hover:shadow-xl hover:shadow-indigo-500/10 hover:-translate-y-1 transition-all duration-300">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-lg shadow-indigo-600/20 group-hover:scale-105 transition-transform">
+              <Target className="h-7 w-7" />
+            </div>
+
+            <h3 className="mt-6 text-2xl font-extrabold text-slate-950">
+              Our goal
+            </h3>
+
+            <p className="mt-4 leading-8 text-slate-600">
+              Help people spend less time searching through scattered
+              information and more time understanding opportunities,
+              preparing applications, and pursuing their goals.
+            </p>
+
+            <div className="mt-7 border-t border-indigo-100 pt-6">
+              <div className="flex items-start gap-3">
+                <CheckCircle2 className="mt-1 h-5 w-5 shrink-0 text-indigo-600" />
+                <p className="text-sm leading-7 text-slate-700">
+                  Find relevant opportunities more efficiently.
+                </p>
+              </div>
+
+
+              <div className="mt-3 flex items-start gap-3">
+                <CheckCircle2 className="mt-1 h-5 w-5 shrink-0 text-indigo-600" />
+                <p className="text-sm leading-7 text-slate-700">
+                  Understand important requirements and deadlines.
+                </p>
+              </div>
+
+              <div className="mt-3 flex items-start gap-3">
+                <CheckCircle2 className="mt-1 h-5 w-5 shrink-0 text-indigo-600" />
+                <p className="text-sm leading-7 text-slate-700">
+                  Make more informed educational and career decisions.
+                </p>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* ================= FUNCTIONAL ARCHITECTURE ================= */}
-      <section className="relative mx-auto max-w-6xl px-4 py-24 sm:px-6 lg:px-8">
-        
-        <div className="text-center mb-16">
-          <div className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 mb-6 shadow-sm border border-indigo-100">
-            <Cpu className="h-6 w-6 stroke-[2]" />
+      {/* SERVICES */}
+      <section
+        id="our-services"
+        className="bg-slate-50/70 px-5 py-20 sm:px-8 lg:px-10 lg:py-24 border-y border-slate-200/70"
+      >
+        <div className="mx-auto max-w-7xl">
+          <div className="mx-auto max-w-3xl text-center">
+            <div className="inline-flex items-center gap-2 rounded-full border border-indigo-100 bg-white px-4 py-2 text-sm font-bold text-indigo-700 shadow-sm">
+              <Search className="h-4 w-4" />
+              Our Services
+            </div>
+
+            <h2 className="mt-5 text-3xl font-black tracking-tight text-slate-950 sm:text-4xl">
+              Everything starts with the right opportunity.
+            </h2>
+
+            <p className="mt-5 leading-8 text-slate-600">
+              Explore the key services designed to make opportunity
+              discovery, evaluation, and planning easier.
+            </p>
           </div>
-          <h2 className="text-3xl font-black tracking-tight text-slate-900 sm:text-4xl">Functional Architecture</h2>
-          <p className="mt-4 text-slate-500 font-medium max-w-2xl mx-auto">
-            Four stages to deployment-ready optimization. Our infrastructure parses thousands of opportunities in real-time.
-          </p>
-        </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 relative">
-          
-          <div className="hidden lg:block absolute top-1/2 left-[10%] right-[10%] h-0.5 bg-gradient-to-r from-indigo-100 via-purple-100 to-emerald-100 -translate-y-1/2 z-0" />
+          <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {services.map((service) => {
+              const Icon = service.icon;
 
-          {[
-            {
-              icon: UserPlus,
-              step: '01',
-              title: 'Identity Registration',
-              desc: 'Establish your root account access parameters using protected cryptographic identity protocols safely in seconds.',
-              color: 'from-blue-500 to-indigo-600',
-              bg: 'bg-blue-50',
-              text: 'text-blue-600'
-            },
-            {
-              icon: FileText,
-              step: '02',
-              title: 'Profile Structuring',
-              desc: 'Configure your core metadata parameters including university vectors, academic tracks, and geographical records.',
-              color: 'from-indigo-500 to-purple-600',
-              bg: 'bg-indigo-50',
-              text: 'text-indigo-600'
-            },
-            {
-              icon: Zap,
-              step: '03',
-              title: 'Skill Vector Mapping',
-              desc: 'Select from a curated repository of master skill nodes managed and actively indexed by our core AI.',
-              color: 'from-purple-500 to-fuchsia-600',
-              bg: 'bg-purple-50',
-              text: 'text-purple-600'
-            },
-            {
-              icon: Globe,
-              step: '04',
-              title: 'Ecosystem Matching',
-              desc: 'Allow our routing framework to match verified resource pools seamlessly against your explicit capabilities profile.',
-              color: 'from-fuchsia-500 to-rose-600',
-              bg: 'bg-fuchsia-50',
-              text: 'text-fuchsia-600'
-            }
-          ].map((item, index) => {
-            const Icon = item.icon;
-            return (
-              <div 
-                key={index} 
-                className="bg-white/80 backdrop-blur-xl border border-white p-8 rounded-[2rem] shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_20px_40px_-15px_rgba(0,0,0,0.1)] hover:-translate-y-2 transition-all duration-300 relative group z-10"
-              >
-                <div className="absolute top-6 right-6 text-4xl font-black text-slate-50 group-hover:text-slate-100 select-none transition-colors -z-10">
-                  {item.step}
-                </div>
-                
-                <div className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl ${item.bg} ${item.text} mb-6 shadow-sm`}>
-                  <Icon className="h-6 w-6 stroke-[2]" />
-                </div>
-                
-                <h3 className="text-lg font-extrabold text-slate-900 tracking-tight mb-3">
-                  {item.title}
-                </h3>
-                <p className="text-sm font-medium leading-relaxed text-slate-500">
-                  {item.desc}
-                </p>
+              return (
+                <article
+                  key={service.title}
+                  className="group rounded-3xl border border-slate-200/90 bg-white p-7 shadow-sm transition-all duration-300 hover:border-indigo-300 hover:shadow-xl hover:shadow-indigo-950/5 hover:-translate-y-1.5 flex flex-col justify-between"
+                >
+                  <div>
+                    <div
+                      className={`flex h-12 w-12 items-center justify-center rounded-2xl shadow-sm group-hover:scale-110 transition-transform duration-300 ${service.color}`}
+                    >
+                      <Icon className="h-6 w-6" />
+                    </div>
 
-                <div className={`absolute bottom-0 left-0 h-1 w-0 bg-gradient-to-r ${item.color} transition-all duration-500 group-hover:w-full rounded-b-[2rem]`} />
-              </div>
-            );
-          })}
+                    <h3 className="mt-5 text-lg font-extrabold text-slate-900 group-hover:text-indigo-600 transition-colors">
+                      {service.title}
+                    </h3>
+
+                    <p className="mt-3 text-sm leading-7 text-slate-600">
+                      {service.description}
+                    </p>
+                  </div>
+
+                  <a
+                    href="/opportunities"
+                    className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-indigo-700 hover:text-indigo-950 transition-colors pt-4 border-t border-slate-100"
+                  >
+                    Explore opportunities
+                    <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                  </a>
+                </article>
+              );
+            })}
+          </div>
         </div>
       </section>
 
-    </div>
+      {/* HOW IT WORKS */}
+      <section className="px-5 py-20 sm:px-8 lg:px-10 lg:py-24">
+        <div className="mx-auto max-w-7xl">
+          <div className="mx-auto max-w-3xl text-center">
+            <p className="text-sm font-bold uppercase tracking-widest text-indigo-600">
+              Simple workflow
+            </p>
+
+            <h2 className="mt-4 text-3xl font-black tracking-tight text-slate-950 sm:text-4xl">
+              From searching to taking action.
+            </h2>
+          </div>
+
+          <div className="mt-12 grid gap-5 md:grid-cols-3">
+            {[
+              {
+                number: "01",
+                title: "Discover",
+                description:
+                  "Search available opportunities across supported sources and listings.",
+              },
+              {
+                number: "02",
+                title: "Understand",
+                description:
+                  "Review descriptions, eligibility information, requirements, and deadlines.",
+              },
+              {
+                number: "03",
+                title: "Apply",
+                description:
+                  "Visit the official source, confirm the details, and follow its application process.",
+              },
+            ].map((step) => (
+              <div
+                key={step.number}
+                className="group rounded-3xl border border-slate-200/90 bg-white p-7 sm:p-8 shadow-sm transition-all duration-300 hover:border-indigo-300 hover:shadow-xl hover:shadow-indigo-950/5 hover:-translate-y-1.5"
+              >
+                <span className="text-sm font-black tracking-widest text-indigo-600 group-hover:text-indigo-700 transition-colors">
+                  STEP {step.number}
+                </span>
+
+                <h3 className="mt-4 text-xl font-extrabold text-slate-900 group-hover:text-indigo-600 transition-colors">
+                  {step.title}
+                </h3>
+
+                <p className="mt-3 text-sm leading-7 text-slate-600">
+                  {step.description}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          <p className="mx-auto mt-8 max-w-3xl text-center text-sm leading-7 text-slate-500">
+            AI-assisted analysis may contain errors. Always verify
+            eligibility, deadlines, and application requirements with
+            the official opportunity provider.
+          </p>
+        </div>
+      </section>
+
+      {/* CALL TO ACTION */}
+      <section className="px-5 pb-20 sm:px-8 lg:px-10 lg:pb-24">
+        <div className="group relative mx-auto max-w-7xl overflow-hidden rounded-3xl bg-gradient-to-r from-slate-950 via-indigo-950 to-slate-900 px-6 py-14 text-center sm:px-12 sm:py-16 shadow-2xl border border-indigo-900/50 hover:border-indigo-800 transition-all duration-300">
+          <div className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-cyan-400/15 blur-3xl" />
+
+          <div className="relative mx-auto max-w-3xl">
+            <h2 className="text-3xl font-black leading-tight text-white sm:text-4xl">
+              Your next opportunity could be closer than you think.
+            </h2>
+
+            <p className="mt-5 leading-8 text-indigo-100">
+              Start exploring opportunities that align with your
+              education, skills, and ambitions.
+            </p>
+
+            <a
+              href="/opportunities"
+              className="mt-8 inline-flex items-center justify-center gap-2 rounded-xl bg-white px-7 py-3.5 font-bold text-indigo-950 transition-all hover:bg-cyan-100 hover:shadow-xl hover:-translate-y-0.5 active:scale-95"
+            >
+              Explore Opportunities
+              <ArrowRight className="h-5 w-5" />
+            </a>
+          </div>
+        </div>
+      </section>
+    </main>
   );
 };
+
+export default About;

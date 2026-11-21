@@ -19,7 +19,7 @@ class OpportunitySearchService
     }
 
     /**
-     * @return array{keywords: string, category: ?string, country_scope: ?string, degree: ?string, fetch_query: string, funding: ?string, study_field: ?string, location_type: ?string, organization: ?string, city: ?string, deadline_before: ?string}
+     * @return array{keywords: string, category: ?string, country_scope: ?string, degree: ?string, degree_source: ?string, fetch_query: string, funding: ?string, study_field: ?string, location_type: ?string, organization: ?string, city: ?string, deadline_before: ?string}
      */
     public function resolveFilters(string $queryStr, ?string $contextCategory, ?string $contextType, array $extraFilters = []): array
     {
@@ -34,6 +34,7 @@ class OpportunitySearchService
 
         $countryScope = $extraFilters['country_scope'] ?? $nlp['country'] ?? null;
         $degree = $nlp['degree'] ?? null;
+        $degreeSource = $degree !== null ? 'query' : null;
         $locationType = $extraFilters['location_type'] ?? $nlp['location_type'] ?? null;
         $city = $extraFilters['city'] ?? $nlp['city'] ?? null;
 
@@ -50,10 +51,13 @@ class OpportunitySearchService
             if (!$degree) {
                 if ($type === 'undergraduate') {
                     $degree = 'Bachelor';
+                    $degreeSource = 'route';
                 } elseif (in_array($type, ['master', 'masters'], true)) {
                     $degree = 'Master';
+                    $degreeSource = 'route';
                 } elseif ($type === 'phd') {
                     $degree = 'PhD';
+                    $degreeSource = 'route';
                 }
             }
         }
@@ -65,6 +69,7 @@ class OpportunitySearchService
             'category' => $category,
             'country_scope' => $countryScope,
             'degree' => $degree,
+            'degree_source' => $degreeSource,
             'funding' => $nlp['funding'] ?? null,
             'study_field' => $nlp['study_field'] ?? null,
             'location_type' => $locationType,
@@ -75,16 +80,92 @@ class OpportunitySearchService
         ];
     }
 
+    /**
+     * Apply the degree filter.
+     *
+     * A degree that came from the browse route (the "Master's Degree" / "PhD"
+     * navbar items) *defines* the page, so it may only match the structured
+     * study level. Falling back to a free-text scan of title/description there
+     * made one listing show up on both pages: the DAAD EPOS row is
+     * degree=Master but its text says "Master's degree or (in rare cases) PhD",
+     * so `%PhD%` matched it too.
+     *
+     * A degree parsed out of free text ("master's scholarships in germany")
+     * stays loose, because the NLP pass is only a guess there.
+     */
+    protected function applyDegreeFilter(Builder $query, array $filters): void
+    {
+        $degree = $filters['degree'] ?? null;
+        if (empty($degree)) {
+            return;
+        }
+
+        $like = '%' . $degree . '%';
+        $structuredOnly = ($filters['degree_source'] ?? null) === 'route';
+
+        if ($structuredOnly) {
+            $query->where(function (Builder $q) use ($like) {
+                $q->where('degree', 'ILIKE', $like)
+                    ->orWhere('study_level', 'ILIKE', $like);
+            });
+            return;
+        }
+
+        // For free-text queries, match records where degree/study_level matches,
+        // or title/description mentions it, or degree is unclassified (null),
+        // BUT strictly exclude records with conflicting degrees (e.g. Bachelor when Master is requested)!
+        $conflictingDegrees = match (strtolower($degree)) {
+            'master', 'masters' => ['Bachelor', 'Undergraduate'],
+            'bachelor', 'undergraduate' => ['Master', 'PhD', 'Doctorate'],
+            'phd', 'doctorate' => ['Bachelor', 'Undergraduate'],
+            default => [],
+        };
+
+        $query->where(function (Builder $q) use ($like) {
+            $q->where('degree', 'ILIKE', $like)
+                ->orWhere('study_level', 'ILIKE', $like)
+                ->orWhere('title', 'ILIKE', $like)
+                ->orWhere('description', 'ILIKE', $like)
+                ->orWhere(function (Builder $sub) {
+                    $sub->whereNull('degree')->whereNull('study_level');
+                });
+        });
+
+        if (!empty($conflictingDegrees)) {
+            $query->where(function (Builder $q) use ($conflictingDegrees, $like) {
+                $q->whereNull('degree')
+                    ->orWhere(function (Builder $sub) use ($conflictingDegrees, $like) {
+                        $sub->whereNotIn('degree', $conflictingDegrees)
+                            ->orWhere('degree', 'ILIKE', $like);
+                    });
+            });
+            $query->where(function (Builder $q) use ($conflictingDegrees, $like) {
+                $q->whereNull('study_level')
+                    ->orWhere(function (Builder $sub) use ($conflictingDegrees, $like) {
+                        $sub->whereNotIn('study_level', $conflictingDegrees)
+                            ->orWhere('study_level', 'ILIKE', $like);
+                    });
+            });
+        }
+    }
+
     public function buildQuery(array $filters): Builder
     {
         $query = Opportunity::with(['category', 'country', 'organization'])
             ->where('status', 'active')
+            // Only exclude 'suspicious' verification status - let other statuses show
             ->where('verification_status', '!=', 'suspicious')
-            ->where('ethiopian_eligibility', '!=', 'not_eligible')
+            // Include ALL eligibility statuses except not_eligible (unknown, potentially_eligible, eligible all show)
+            ->where(function (Builder $q) {
+                $q->whereNull('ethiopian_eligibility')
+                    ->orWhereIn('ethiopian_eligibility', ['eligible', 'potentially_eligible', 'unknown']);
+            })
+            // Include all deadline statuses except expired (active, unavailable, rolling all show)
             ->where(function (Builder $q) {
                 $q->whereNull('deadline_status')
                     ->orWhere('deadline_status', '!=', 'expired');
             })
+            // Include opportunities with no deadline (rolling) OR future deadlines
             ->where(function (Builder $q) {
                 $q->whereNull('deadline')
                     ->orWhere('deadline', '>=', now()->toDateString());
@@ -95,6 +176,7 @@ class OpportunitySearchService
             $rawKeywords = strtolower($keywords);
             $searchTerms = [];
 
+            // Handle full stack variations
             if (str_contains($rawKeywords, 'full stack') || str_contains($rawKeywords, 'fullstack')) {
                 $searchTerms[] = ['fullstack', 'full stack', 'full-stack'];
                 $remaining = trim(str_replace(['full stack', 'fullstack'], '', $rawKeywords));
@@ -102,10 +184,42 @@ class OpportunitySearchService
                 $remaining = $rawKeywords;
             }
 
+            // Expand technical terms for better matching
+            $technicalExpansions = [
+                'developer' => ['developer', 'development', 'software engineer', 'engineering', 'programming'],
+                'engineer' => ['engineer', 'engineering', 'developer'],
+                'software' => ['software', 'developer', 'engineer', 'programming'],
+                'frontend' => ['frontend', 'front-end', 'front end', 'ui', 'ux'],
+                'backend' => ['backend', 'back-end', 'back end', 'server'],
+                'react' => ['react', 'reactjs', 'react.js'],
+                'node' => ['node', 'nodejs', 'node.js'],
+                'python' => ['python', 'py'],
+                'java' => ['java'],
+                'javascript' => ['javascript', 'js'],
+                'accounting' => ['accounting', 'accountant', 'finance', 'financial', 'bookkeeping', 'cfo', 'controller'],
+                'finance' => ['finance', 'financial', 'accounting', 'accountant', 'investment', 'banking', 'fintech'],
+                'economics' => ['economics', 'economist', 'economic'],
+                'marketing' => ['marketing', 'marketer', 'digital marketing', 'branding'],
+                'management' => ['management', 'manager', 'leadership', 'operations'],
+            ];
+
+            // Technical study fields that indicate technical roles
+            $technicalStudyFields = [
+                'computer science', 'software engineering', 'data science', 'information technology',
+                'computer engineering', 'web development', 'mobile development', 'artificial intelligence',
+                'machine learning', 'cybersecurity', 'cloud computing', 'devops',
+                'accounting', 'finance', 'economics', 'financial analysis', 'business administration'
+            ];
+
             $words = array_filter(preg_split('/\s+/', $remaining));
             foreach ($words as $w) {
                 if (strlen($w) > 2 && !in_array($w, ['development', 'developer', 'jobs', 'job', 'remote'], true)) {
-                    $searchTerms[] = [$w];
+                    // Check if word has technical expansions
+                    if (isset($technicalExpansions[$w])) {
+                        $searchTerms[] = $technicalExpansions[$w];
+                    } else {
+                        $searchTerms[] = [$w];
+                    }
                 }
             }
 
@@ -133,7 +247,8 @@ class OpportunitySearchService
         if (!empty($filters['category'])) {
             $category = $filters['category'];
             $query->whereHas('category', function (Builder $q) use ($category) {
-                $q->where('name', $category);
+                $q->where('name', 'ILIKE', '%' . $category . '%')
+                  ->orWhere('slug', 'ILIKE', '%' . $category . '%');
             });
         }
 
@@ -148,24 +263,27 @@ class OpportunitySearchService
             });
         }
 
-        if (!empty($filters['degree'])) {
-            $degree = $filters['degree'];
-            $query->where(function (Builder $q) use ($degree) {
-                $like = '%' . $degree . '%';
-                $q->where('degree', 'ILIKE', $like)
-                    ->orWhere('title', 'ILIKE', $like)
-                    ->orWhere('description', 'ILIKE', $like);
-            });
-        }
+        $this->applyDegreeFilter($query, $filters);
 
         if (!empty($filters['funding'])) {
             $funding = $filters['funding'];
-            $query->where(function (Builder $q) use ($funding) {
-                $like = '%' . $funding . '%';
+            $like = '%' . $funding . '%';
+            $query->where(function (Builder $q) use ($like) {
                 $q->where('funding', 'ILIKE', $like)
                     ->orWhere('benefits', 'ILIKE', $like)
-                    ->orWhere('description', 'ILIKE', $like);
+                    ->orWhere('description', 'ILIKE', $like)
+                    ->orWhereNull('funding');
             });
+
+            if (str_contains(strtolower($funding), 'fully')) {
+                $query->where(function (Builder $q) use ($like) {
+                    $q->whereNull('funding')
+                        ->orWhere(function (Builder $sub) use ($like) {
+                            $sub->where('funding', 'NOT ILIKE', '%partial%')
+                                ->orWhere('funding', 'ILIKE', $like);
+                        });
+                });
+            }
         }
 
         if (!empty($filters['study_field'])) {
@@ -174,7 +292,8 @@ class OpportunitySearchService
                 $like = '%' . $field . '%';
                 $q->where('study_field', 'ILIKE', $like)
                     ->orWhere('title', 'ILIKE', $like)
-                    ->orWhere('description', 'ILIKE', $like);
+                    ->orWhere('description', 'ILIKE', $like)
+                    ->orWhere('requirements', 'ILIKE', $like);
             });
         }
 
@@ -207,7 +326,12 @@ class OpportunitySearchService
         $query = Opportunity::with(['category', 'country', 'organization'])
             ->where('status', 'active')
             ->where('verification_status', '!=', 'suspicious')
-            ->where('ethiopian_eligibility', '!=', 'not_eligible')
+            // Include ALL eligibility statuses except not_eligible
+            ->where(function (Builder $q) {
+                $q->whereNull('ethiopian_eligibility')
+                    ->orWhereIn('ethiopian_eligibility', ['eligible', 'potentially_eligible', 'unknown']);
+            })
+            // Include all deadline statuses except expired
             ->where(function (Builder $q) {
                 $q->whereNull('deadline_status')
                     ->orWhere('deadline_status', '!=', 'expired');
@@ -233,6 +357,17 @@ class OpportunitySearchService
                     ->orWhere('title', 'ILIKE', '%software%')
                     ->orWhere('title', 'ILIKE', '%programming%')
                     ->orWhere('description', 'ILIKE', '%developer%');
+            }
+
+            if (str_contains($raw, 'accounting') || str_contains($raw, 'finance') || str_contains($raw, 'financial')) {
+                $q->orWhere('title', 'ILIKE', '%accounting%')
+                    ->orWhere('title', 'ILIKE', '%accountant%')
+                    ->orWhere('title', 'ILIKE', '%finance%')
+                    ->orWhere('title', 'ILIKE', '%financial%')
+                    ->orWhere('study_field', 'ILIKE', '%accounting%')
+                    ->orWhere('study_field', 'ILIKE', '%finance%')
+                    ->orWhere('description', 'ILIKE', '%accounting%')
+                    ->orWhere('description', 'ILIKE', '%finance%');
             }
 
             if (!empty($filters['keywords'])) {
@@ -269,15 +404,7 @@ class OpportunitySearchService
             $query->where('location_type', strtolower($filters['location_type']));
         }
 
-        if (!empty($filters['degree'])) {
-            $degree = $filters['degree'];
-            $like = '%' . $degree . '%';
-            $query->where(function (Builder $q) use ($like) {
-                $q->where('degree', 'ILIKE', $like)
-                    ->orWhere('title', 'ILIKE', $like)
-                    ->orWhere('description', 'ILIKE', $like);
-            });
-        }
+        $this->applyDegreeFilter($query, $filters);
 
         if (!empty($filters['funding'])) {
             $funding = $filters['funding'];
@@ -293,7 +420,9 @@ class OpportunitySearchService
             $like = '%' . $field . '%';
             $query->where(function (Builder $q) use ($like) {
                 $q->where('study_field', 'ILIKE', $like)
-                    ->orWhere('title', 'ILIKE', $like);
+                    ->orWhere('title', 'ILIKE', $like)
+                    ->orWhere('description', 'ILIKE', $like)
+                    ->orWhere('requirements', 'ILIKE', $like);
             });
         }
 
@@ -331,7 +460,11 @@ class OpportunitySearchService
                     ->orWhere('deadline_status', 'expired');
             })
             ->where('verification_status', '!=', 'suspicious')
-            ->where('ethiopian_eligibility', '!=', 'not_eligible');
+            // Include ALL eligibility statuses except not_eligible
+            ->where(function (Builder $q) {
+                $q->whereNull('ethiopian_eligibility')
+                    ->orWhereIn('ethiopian_eligibility', ['eligible', 'potentially_eligible', 'unknown']);
+            });
 
         $keywords = $filters['keywords'] ?? '';
         if ($keywords !== '') {
@@ -388,15 +521,7 @@ class OpportunitySearchService
             $query->where('location_type', strtolower($filters['location_type']));
         }
 
-        if (!empty($filters['degree'])) {
-            $degree = $filters['degree'];
-            $like = '%' . $degree . '%';
-            $query->where(function (Builder $q) use ($like) {
-                $q->where('degree', 'ILIKE', $like)
-                    ->orWhere('title', 'ILIKE', $like)
-                    ->orWhere('description', 'ILIKE', $like);
-            });
-        }
+        $this->applyDegreeFilter($query, $filters);
 
         if (!empty($filters['study_field'])) {
             $field = $filters['study_field'];
@@ -404,7 +529,8 @@ class OpportunitySearchService
             $query->where(function (Builder $q) use ($like) {
                 $q->where('study_field', 'ILIKE', $like)
                     ->orWhere('title', 'ILIKE', $like)
-                    ->orWhere('description', 'ILIKE', $like);
+                    ->orWhere('description', 'ILIKE', $like)
+                    ->orWhere('requirements', 'ILIKE', $like);
             });
         }
 
@@ -420,6 +546,9 @@ class OpportunitySearchService
         $filters = $this->resolveFilters($queryStr, $contextCategory, $contextType, $extraFilters);
         $isExplicitUserSearch = !empty(trim($queryStr));
 
+        // Use the resolved filters for primary search (do NOT drop degree/funding on primary search!)
+        $searchFilters = $filters;
+
         $semanticResults = collect();
         $usedSemanticSearch = false;
 
@@ -432,18 +561,59 @@ class OpportunitySearchService
             : $this->buildBrowseSemanticQuery($filters);
 
         if ($semanticQuery !== '' && config('opportunity.semantic_search_enabled')) {
-            // Typed searches require a strong match (0.7). Browse pages already
-            // hard-filter by category/degree/scope in SQL, so embeddings only
-            // rank those rows and a 0 threshold keeps them from being dropped.
+            // Detect if this is a technical query or business/field-specific query
+            $isTechnicalQuery = (bool) preg_match('/\b(fullstack|full\s+stack|developer|engineer|software|programming|frontend|backend|react|node|python|java|javascript|data\s+science|devops|cloud|ai\s+engineer)\b/i', $queryStr);
+            $isBusinessQuery = (bool) preg_match('/\b(accounting|finance|economics|marketing|management|business|hr|human\s+resources|sales|operations)\b/i', $queryStr);
+
+            // Typed searches use a relaxed gate so natural-language queries still
+            // surface relevant-but-imperfect matches (0.55). For business/field-specific
+            // queries, use a higher threshold to avoid irrelevant results.
+            // Browse pages already hard-filter by category/degree/scope in SQL, so
+            // embeddings only rank those rows and a 0 threshold keeps them from being dropped.
             $minSimilarity = $isExplicitUserSearch
-                ? null
+                ? ($isBusinessQuery ? (float) config('opportunity.business_min_similarity', 0.65) : ($isTechnicalQuery ? (float) config('opportunity.technical_min_similarity', 0.55) : (float) config('opportunity.typed_min_similarity', 0.55)))
                 : (float) config('opportunity.browse_min_similarity', 0.0);
 
-            $semanticSearch = $this->semanticSearchService->search($semanticQuery, $filters, $limit, $minSimilarity);
+            $semanticSearch = $this->semanticSearchService->search($semanticQuery, $searchFilters, $limit, $minSimilarity);
 
             if ($semanticSearch['success'] && $semanticSearch['data']->isNotEmpty()) {
                 $semanticResults = $semanticSearch['data'];
-                $usedSemanticSearch = true;
+
+                // If user specified a technical role query, prevent unrelated roles with marginal similarity from contaminating results
+                if ($isTechnicalQuery) {
+                    $techTerms = ['fullstack', 'full stack', 'developer', 'development', 'engineer', 'engineering', 'software', 'programming', 'frontend', 'backend', 'react', 'web dev', 'coding', 'computer science'];
+                    $semanticResults = $semanticResults->filter(function ($opp) use ($techTerms) {
+                        if (($opp->similarity_score ?? 0) >= 0.65) {
+                            return true;
+                        }
+                        $haystack = strtolower(($opp->title ?? '') . ' ' . ($opp->study_field ?? '') . ' ' . ($opp->description ?? ''));
+                        foreach ($techTerms as $term) {
+                            if (str_contains($haystack, $term)) {
+                                return true;
+                            }
+                        }
+                        return false;
+                    })->values();
+                }
+
+                // If user specified a business/finance query, filter out unrelated roles
+                if ($isBusinessQuery) {
+                    $businessTerms = ['accounting', 'accountant', 'finance', 'financial', 'economics', 'economist', 'marketing', 'management', 'business', 'hr', 'human resources', 'sales', 'operations', 'cfo', 'controller', 'investment', 'banking'];
+                    $semanticResults = $semanticResults->filter(function ($opp) use ($businessTerms) {
+                        if (($opp->similarity_score ?? 0) >= 0.70) {
+                            return true;
+                        }
+                        $haystack = strtolower(($opp->title ?? '') . ' ' . ($opp->study_field ?? '') . ' ' . ($opp->description ?? ''));
+                        foreach ($businessTerms as $term) {
+                            if (str_contains($haystack, $term)) {
+                                return true;
+                            }
+                        }
+                        return false;
+                    })->values();
+                }
+
+                $usedSemanticSearch = $semanticResults->isNotEmpty();
                 Log::info('Semantic search successful', [
                     'query' => $semanticQuery,
                     'results_count' => $semanticResults->count(),
@@ -456,7 +626,7 @@ class OpportunitySearchService
             }
         }
 
-        $keywordQuery = $this->buildQuery($filters);
+        $keywordQuery = $this->buildQuery($searchFilters);
         $keywordResults = (clone $keywordQuery)->limit($limit)->get();
 
         $results = $this->mergeAndRankResults($semanticResults, $keywordResults, $usedSemanticSearch, $limit);
@@ -465,7 +635,7 @@ class OpportunitySearchService
         
         // If still not enough results, try fallback query
         if ($results->count() < $threshold) {
-            $fallbackQuery = $this->buildFallbackQuery($filters, $queryStr);
+            $fallbackQuery = $this->buildFallbackQuery($searchFilters, $queryStr);
             $fallbackResults = $fallbackQuery->limit($limit)->get();
 
             $weights = config('opportunity.search_weights', [
@@ -492,8 +662,11 @@ class OpportunitySearchService
         $searchMeta = $this->markSearchRun($queryStr, $contextCategory, $contextType, $filters);
         $webDiscoveryStarted = false;
 
-        // If active DB results are below threshold, dispatch live web discovery first!
-        if ($activeCount < $threshold && $isExplicitUserSearch && $searchMeta['state'] === 'started' && $filters['fetch_query'] !== '') {
+        // If active DB results are below threshold, dispatch live web discovery.
+        // This applies to typed searches AND hover/browse category pages: an
+        // empty category page self-fills via the queue workers (rate-limited by
+        // markSearchRun to one dispatch per 30s per category/type).
+        if ($activeCount < $threshold && $searchMeta['state'] === 'started' && $filters['fetch_query'] !== '') {
             $this->dispatchDiscovery($filters);
             $webDiscoveryStarted = true;
 
@@ -506,20 +679,26 @@ class OpportunitySearchService
             // Sync mode (legacy): discovery already finished inline, so
             // re-query now to surface what it just saved.
             if (config('opportunity.sync_user_discovery', true)) {
-                $keywordQuery = $this->buildQuery($filters);
+                // Mark search as completed since discovery ran synchronously
+                $fetchKey = md5(json_encode([$queryStr, $contextCategory, $contextType, $filters['fetch_query']]));
+                SearchQuery::where('query', 'search:' . $fetchKey)->update(['active' => false]);
+                
+                $keywordQuery = $this->buildQuery($searchFilters);
                 $keywordResults = (clone $keywordQuery)->limit($limit)->get();
 
-                if ($usedSemanticSearch) {
-                    $semanticSearch = $this->semanticSearchService->search($queryStr, $filters, $limit);
+                if (config('opportunity.semantic_search_enabled') && $semanticQuery !== '') {
+                    $semanticSearch = $this->semanticSearchService->search($semanticQuery, $searchFilters, $limit, $minSimilarity);
                     if ($semanticSearch['success'] && $semanticSearch['data']->isNotEmpty()) {
                         $semanticResults = $semanticSearch['data'];
+                        $usedSemanticSearch = true;
                     }
                 }
 
                 $results = $this->mergeAndRankResults($semanticResults, $keywordResults, $usedSemanticSearch, $limit);
 
                 if ($results->count() < $threshold) {
-                    $fallbackQuery = $this->buildFallbackQuery($filters, $queryStr);
+                    $fallbackFilters = $this->broadenFiltersForFallback($searchFilters, $queryStr);
+                    $fallbackQuery = $this->buildFallbackQuery($fallbackFilters, $queryStr);
                     $fallbackResults = $fallbackQuery->limit($limit)->get();
                     if ($fallbackResults->count() > 0) {
                         $existingIds = $results->pluck('id')->all();
@@ -533,7 +712,14 @@ class OpportunitySearchService
 
         // Keep expired opportunities in database as history ONLY - do not display them in user search results
         $data = $this->presentResults($results);
-        $isSearchingSources = $isExplicitUserSearch && $searchMeta['active'] && $activeCount < $threshold;
+        
+        // Determine if we should show "searching" message:
+        // - In sync mode (default), discovery runs inline and completes before response
+        // - So webDiscoveryStarted will be true if discovery was dispatched and completed
+        // - Only show "searching" message if discovery was NOT dispatched OR running in async mode
+        // - The key is: if webDiscoveryStarted is true, discovery completed, so no message
+        $syncMode = config('opportunity.sync_user_discovery', true);
+        $isSearchingSources = $searchMeta['active'] && $activeCount < $threshold && !$webDiscoveryStarted && !$syncMode;
 
         return [
             'source' => $usedSemanticSearch
@@ -548,7 +734,7 @@ class OpportunitySearchService
             'historical_fallback' => false,
             'semantic_search_used' => $usedSemanticSearch,
             'message' => $isSearchingSources
-                ? ($webDiscoveryStarted ? 'Searching external sources for live matching opportunities...' : 'Still searching external sources...')
+                ? ($contextCategory ? "Searching external sources for more $contextCategory..." : 'Searching external sources for live matching opportunities...')
                 : null,
         ];
     }
@@ -618,6 +804,41 @@ class OpportunitySearchService
             $freshnessScore = max(0, 1 - ($daysOld / 365)) * $weights['freshness'];
         }
         return $keywordScore + $freshnessScore;
+    }
+
+    /**
+     * Drop NLP-derived hard filters for the free-text fallback. Parsing
+     * "software engineering internships" into category=Internship +
+     * study_field=Engineering over-restricts the "close enough" fallback to
+     * zero rows; semantic ranking already ran, so the fallback just needs to
+     * broaden. Applies only to explicit user-typed queries, never hover/browse.
+     *
+     * However, if the user explicitly mentions category terms (job/internship/scholarship),
+     * keep the category filter to prevent cross-category contamination (e.g., internships
+     * showing when searching for jobs).
+     */
+    protected function broadenFiltersForFallback(array $filters, string $queryStr = ''): array
+    {
+        $queryLower = strtolower(trim($queryStr));
+
+        // Check if user explicitly mentioned a category term
+        $explicitCategory = str_contains($queryLower, 'job') ||
+                           str_contains($queryLower, 'internship') ||
+                           str_contains($queryLower, 'scholarship') ||
+                           str_contains($queryLower, 'training') ||
+                           str_contains($queryLower, 'competition') ||
+                           str_contains($queryLower, 'contest') ||
+                           str_contains($queryLower, 'hackathon');
+
+        // If category was explicitly mentioned, keep it. Otherwise, drop it for broader search.
+        if (!$explicitCategory) {
+            unset($filters['category']);
+        }
+
+        // Always drop degree, study_field, and funding for broader fallback
+        unset($filters['degree'], $filters['study_field'], $filters['funding']);
+
+        return $filters;
     }
 
     /**
@@ -706,15 +927,26 @@ class OpportunitySearchService
     protected function dispatchDiscovery(array $filters): void
     {
         try {
-            $queries = $this->fetchOpportunityService->generateQueriesForSearch(
-                $filters['keywords'] ?? '',
-                $filters['category'] ?? null,
-                [
-                    'degree' => $filters['degree'] ?? null,
-                    'study_field' => $filters['study_field'] ?? null,
-                    'country_scope' => $filters['country_scope'] ?? null,
-                ]
-            );
+            // National (Ethiopian) browse pages should pull Ethiopian postings
+            // directly; the generic multi-strategy set leads with trusted/global/
+            // job-board queries that rarely surface Ethiopian opportunities.
+            $hasKeywords = !empty(trim($filters['keywords'] ?? ''));
+            $isEthiopia = strtolower((string) ($filters['country_scope'] ?? '')) === 'ethiopia';
+            $queries = ($isEthiopia && !$hasKeywords)
+                ? $this->fetchOpportunityService->generateEthiopiaQueries(
+                    $filters['category'] ?? null,
+                    $filters['degree'] ?? null,
+                    $filters['study_field'] ?? null
+                )
+                : $this->fetchOpportunityService->generateQueriesForSearch(
+                    $filters['keywords'] ?? '',
+                    $filters['category'] ?? null,
+                    [
+                        'degree' => $filters['degree'] ?? null,
+                        'study_field' => $filters['study_field'] ?? null,
+                        'country_scope' => $filters['country_scope'] ?? null,
+                    ]
+                );
 
             // Keep the on-demand discovery cheap: a handful of queries so the
             // free Gemini quota is not exhausted by a single low-result search.
@@ -797,6 +1029,12 @@ class OpportunitySearchService
         if (str_contains($p, 'job')) {
             return 'Job';
         }
+        if (str_contains($p, 'training') || str_contains($p, 'train')) {
+            return 'Training';
+        }
+        if (str_contains($p, 'competition') || str_contains($p, 'contest') || str_contains($p, 'hackathon')) {
+            return 'Competition';
+        }
 
         return null;
     }
@@ -867,7 +1105,7 @@ class OpportunitySearchService
         if ($category) {
             $segments[] = strtolower($category);
         } else {
-            $segments[] = 'scholarship internship job opportunities';
+            $segments[] = 'scholarship internship job training competition opportunities';
         }
         if ($countryScope === 'Ethiopia') {
             $segments[] = 'in Ethiopia';
@@ -885,15 +1123,14 @@ class OpportunitySearchService
         $scopeLower = strtolower($countryScope);
 
         if (in_array($scopeLower, ['europe', 'eu', 'european'], true)) {
-            $europeanCountries = ['Germany', 'United Kingdom', 'Netherlands', 'France', 'Switzerland', 'Sweden', 'Spain', 'Italy', 'Poland', 'Ireland', 'Belgium', 'Austria', 'Norway', 'Finland', 'Denmark', 'Czech Republic', 'Portugal'];
+            $europeanCountries = ['Germany', 'United Kingdom', 'Netherlands', 'France', 'Switzerland', 'Sweden', 'Spain', 'Italy', 'Poland', 'Ireland', 'Belgium', 'Austria', 'Norway', 'Finland', 'Denmark', 'Czech Republic', 'Portugal', 'Hungary', 'Greece', 'Romania'];
             $query->where(function (Builder $q) use ($europeanCountries) {
                 $q->whereHas('country', function (Builder $c) use ($europeanCountries) {
                     $c->whereIn('name', $europeanCountries)
                         ->orWhere('name', 'ILIKE', '%Europe%');
                 })
                 ->orWhere('title', 'ILIKE', '%Europe%')
-                ->orWhere('description', 'ILIKE', '%Europe%')
-                ->orWhere('location_type', 'remote');
+                ->orWhere('description', 'ILIKE', '%Europe%');
             });
             return;
         }

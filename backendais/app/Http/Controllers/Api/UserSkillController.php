@@ -67,4 +67,61 @@ class UserSkillController extends Controller
             'message' => 'Skill removed successfully'
         ]);
     }
+
+    public function syncBulk(Request $request)
+    {
+        $request->validate([
+            'skills' => ['required', 'array', 'min:1'],
+            'proficiency_level' => ['nullable', 'string', 'in:Beginner,Intermediate,Advanced'],
+            'career_interests' => ['nullable', 'array'],
+            'interest_tags' => ['nullable', 'array'],
+        ]);
+
+        $user = $request->user();
+        $proficiency = $request->input('proficiency_level', 'Intermediate');
+
+        // Delete previous associations
+        $user->userSkills()->delete();
+
+        foreach ($request->input('skills') as $skillItem) {
+            $name = is_array($skillItem) ? ($skillItem['name'] ?? '') : (string)$skillItem;
+            $name = trim($name);
+            if (empty($name)) continue;
+
+            $skill = \App\Models\Skill::firstOrCreate(
+                ['name' => $name],
+                [
+                    'category' => is_array($skillItem) ? ($skillItem['category'] ?? 'General') : 'General',
+                    'is_active' => true,
+                    'created_by' => $user->id,
+                ]
+            );
+
+            $user->userSkills()->create([
+                'skill_id' => $skill->id,
+                'proficiency_level' => $proficiency,
+                'verified' => false,
+            ]);
+        }
+
+        // Update profile
+        $profile = $user->profile ?? $user->profile()->create();
+        $profileUpdates = ['skill_level' => $proficiency];
+        if ($request->has('career_interests')) {
+            $profileUpdates['career_interests'] = $request->input('career_interests');
+        }
+        if ($request->has('interest_tags')) {
+            $profileUpdates['interest_tags'] = $request->input('interest_tags');
+        }
+        $profile->update($profileUpdates);
+
+        \App\Jobs\GenerateRecommendationsForUserJob::dispatch($user);
+
+        return response()->json([
+            'message' => 'Skills and interests synced successfully',
+            'user_skills' => \App\Http\Resources\UserSkillResource::collection($user->userSkills()->with('skill')->get()),
+            'profile' => new \App\Http\Resources\ProfileResource($profile->fresh()),
+        ]);
+    }
 }
+

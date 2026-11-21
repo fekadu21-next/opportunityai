@@ -46,13 +46,26 @@ class OpportunityPipelineService
 
         // 1. Fetch webpage
         $fetch = $this->webPageFetcher->fetch($url);
-        if (!$fetch['success']) {
+        $finalUrl = $url;
+        $content = null;
+
+        if ($fetch['success']) {
+            $finalUrl = $fetch['final_url'] ?: $url;
+            $content = $fetch['content'];
+        } elseif (!empty($snippet) && strlen(trim($snippet)) >= 30) {
+            // Fallback: If webpage fetch is blocked (403, anti-bot, robots.txt) or timed out,
+            // use the search snippet and title so valuable opportunities from protected domains
+            // (e.g. daad.de, ox.ac.uk) are still extracted!
+            Log::info('WebPageFetcher failed, falling back to title and search snippet', [
+                'url' => $url,
+                'error' => $fetch['error'] ?? 'fetch_failed',
+            ]);
+            $content = trim(($title ? "$title\n\n" : '') . $snippet);
+            $finalUrl = $url;
+        } else {
             $this->recordProcessed($url, 'failed', $fetch['error']);
             return ['status' => 'fetch_failed', 'opportunity' => null, 'reason' => $fetch['error'] ?? 'Fetch failed'];
         }
-
-        $finalUrl = $fetch['final_url'] ?: $url;
-        $content = $fetch['content'];
 
         // 2. AI extraction
         $extraction = $this->extractionService->extract($content, $finalUrl);
@@ -64,7 +77,25 @@ class OpportunityPipelineService
         $data = $extraction['data'];
 
         // 3. Deadline validation (reject expired new candidates)
-        $deadlineResult = $this->deadlineService->validate($data['deadline'] ?? null);
+        $rawDeadline = $data['deadline_raw'] ?? $data['deadline'] ?? null;
+        $category = $data['opportunity_type'] ?? null;
+
+        if (empty($data['deadline']) && empty($rawDeadline) && !empty($content)) {
+            $pageExtracted = $this->extractionService->extractDeadlinesFromContent($content);
+            if ($pageExtracted['deadline'] !== null) {
+                $data['deadline'] = $pageExtracted['deadline'];
+                $rawDeadline = $pageExtracted['deadline_raw'];
+            } elseif ($pageExtracted['deadline_raw'] !== null) {
+                $rawDeadline = $pageExtracted['deadline_raw'];
+            }
+        }
+
+        $deadlineResult = $this->deadlineService->validate(
+            $data['deadline'] ?? null,
+            $rawDeadline,
+            $data['published_at'] ?? null,
+            $category
+        );
         if ($deadlineResult['status'] === 'expired') {
             $this->recordProcessed($url, 'skipped', 'expired_deadline', 'expired');
             return ['status' => 'expired', 'opportunity' => null, 'reason' => $deadlineResult['reason']];
@@ -108,6 +139,7 @@ class OpportunityPipelineService
             'credible_application_domain' => $application['application_url_verified'],
             'external_application_domain' => !$application['application_url_verified'] && $application['application_url'] !== null,
             'deadline_found' => $deadlineResult['status'] !== 'unavailable',
+            'rolling_deadline' => $deadlineResult['status'] === 'active' && $deadlineResult['deadline'] === null,
             'eligibility_found' => $eligibility['status'] !== 'unknown',
             'field_found' => !empty($data['field']) || !empty($data['study_level']),
             'suspicious_domain' => $officialSource['status'] === 'suspicious',
@@ -129,7 +161,7 @@ class OpportunityPipelineService
 
         // 10. Save / update
         $data['_strategy'] = $strategy;
-        $opportunity = $this->saveOpportunity($data, $finalUrl, $eligibility, $officialSource, $application, $deadlineResult, $trust, $title, $snippet);
+        $opportunity = $this->saveOpportunity($data, $finalUrl, $eligibility, $officialSource, $application, $deadlineResult, $trust, $title, $snippet, $runSync);
 
         if ($trustedSource) {
             $trustedSource->incrementOpportunitiesFound();
@@ -153,7 +185,8 @@ class OpportunityPipelineService
         array $deadlineResult,
         array $trust,
         ?string $searchTitle,
-        ?string $searchSnippet
+        ?string $searchSnippet,
+        bool $runSync = false
     ): Opportunity {
         $rawType = $this->extractionService->normalizeOpportunityType($data['opportunity_type'] ?? null) ?? 'Job';
         $type = ExtractionHelper::refineCategory($rawType, $data['title'] ?? $searchTitle);
@@ -199,7 +232,9 @@ class OpportunityPipelineService
             'eligibility' => $s255($data['eligibility_requirements'] ?? $data['citizenship_requirements'] ?? null),
             'funding' => $s255($funding),
             'deadline' => $deadlineResult['deadline'],
+            'deadline_raw' => $deadlineResult['deadline_raw'],
             'deadline_status' => $deadlineResult['status'],
+            'deadline_status_reason' => $deadlineResult['reason'],
             'official_url' => $s255($officialSource['official_url'] ?? $finalUrl),
             'source_url' => $s255($finalUrl),
             'canonical_url' => $s255($this->duplicateService->normalizeUrl($finalUrl)),
@@ -247,9 +282,13 @@ class OpportunityPipelineService
         if ($duplicate) {
             $duplicate->update($values);
             
-            // Generate embedding for updated opportunity asynchronously
+            // Generate embedding for updated opportunity
             if ($status === 'active' && config('opportunity.semantic_search_enabled')) {
-                GenerateOpportunityEmbedding::dispatch($duplicate->id);
+                if ($runSync) {
+                    GenerateOpportunityEmbedding::dispatchSync($duplicate->id);
+                } else {
+                    GenerateOpportunityEmbedding::dispatch($duplicate->id);
+                }
             }
             
             return $duplicate;
@@ -266,7 +305,11 @@ class OpportunityPipelineService
                 if ($existing) {
                     $existing->update($values);
                     if ($status === 'active' && config('opportunity.semantic_search_enabled')) {
-                        GenerateOpportunityEmbedding::dispatch($existing->id);
+                        if ($runSync) {
+                            GenerateOpportunityEmbedding::dispatchSync($existing->id);
+                        } else {
+                            GenerateOpportunityEmbedding::dispatch($existing->id);
+                        }
                     }
                     return $existing;
                 }
@@ -275,7 +318,11 @@ class OpportunityPipelineService
         }
 
         if ($status === 'active' && config('opportunity.semantic_search_enabled')) {
-            GenerateOpportunityEmbedding::dispatch($opportunity->id);
+            if ($runSync) {
+                GenerateOpportunityEmbedding::dispatchSync($opportunity->id);
+            } else {
+                GenerateOpportunityEmbedding::dispatch($opportunity->id);
+            }
         }
 
         return $opportunity;

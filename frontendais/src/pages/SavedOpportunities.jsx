@@ -7,9 +7,13 @@ import {
   Bookmark,
   ExternalLink,
   MapPin,
-  Trash2
+  Trash2,
+  Trophy,
+  BookOpen,
+  Building2
 } from 'lucide-react';
 import api from '../lib/axios';
+import { describeLocation } from '../lib/opportunityDisplay';
 
 // 6 Detailed Saved Opportunities
 const DUMMY_SAVED = [
@@ -117,7 +121,10 @@ export const SavedOpportunities = ({ savedOpportunities = [], setSavedOpportunit
     if (!catName) return Globe2;
     const name = catName.toLowerCase();
     if (name.includes('scholarship')) return GraduationCap;
-    if (name.includes('job') || name.includes('intern')) return Briefcase;
+    if (name.includes('internship')) return Briefcase;
+    if (name.includes('job')) return Building2;
+    if (name.includes('training')) return BookOpen;
+    if (name.includes('competition') || name.includes('contest') || name.includes('hackathon')) return Trophy;
     return Globe2;
   };
 
@@ -152,11 +159,11 @@ export const SavedOpportunities = ({ savedOpportunities = [], setSavedOpportunit
           <div
             key={item.id}
             onClick={() => navigate(`/opportunity/${item.id}`)}
-            className="group bg-white hover:bg-slate-50/70 rounded-2xl border border-slate-200/80 p-5 transition-all duration-200 hover:border-amber-300 cursor-pointer"
+            className="group bg-white hover:bg-gradient-to-br hover:from-white hover:to-slate-50/80 rounded-2xl border border-slate-200/90 p-5 transition-all duration-300 ease-out hover:border-amber-400 hover:shadow-xl hover:shadow-amber-500/5 hover:-translate-y-1 active:scale-[0.99] cursor-pointer"
           >
             <div className="flex flex-col md:flex-row gap-5 items-start justify-between">
               <div className="flex items-start gap-4 flex-1">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-50 text-amber-600 border border-amber-200/60">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-50 text-amber-600 border border-amber-200/60 shadow-sm transition-all duration-300 group-hover:scale-110 group-hover:rotate-1">
                   <Icon className="h-6 w-6 stroke-[1.8]" />
                 </div>
                 <div className="space-y-1.5 flex-1">
@@ -199,7 +206,7 @@ export const SavedOpportunities = ({ savedOpportunities = [], setSavedOpportunit
                   </a>
                 </div>
                 <div className="text-[11px] font-medium text-slate-400 flex items-center gap-1">
-                  <MapPin className="h-3 w-3" /> {item.country?.name || 'Worldwide'}
+                  <MapPin className="h-3 w-3" /> {describeLocation(item)}
                 </div>
               </div>
             </div>

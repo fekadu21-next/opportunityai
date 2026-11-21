@@ -22,15 +22,32 @@ import {
   Info,
   Tag,
   Loader2,
-  ShieldCheck
+  ShieldCheck,
+  Trophy,
+  BookOpen
 } from 'lucide-react';
 import api from '../lib/axios';
+import {
+  describeDeadline,
+  describeLocation,
+  describeEligibility,
+  eligibilityBadgeStyle,
+  ELIGIBILITY_HINTS,
+} from '../lib/opportunityDisplay';
 import { useAuth } from '../context/AuthContext';
 
 const CATEGORY_LABELS = {
   scholarships: 'Scholarships',
+  scholarship: 'Scholarships',
   internships: 'Internships',
+  internship: 'Internships',
   jobs: 'Jobs',
+  job: 'Jobs',
+  training: 'Training Programs',
+  trainings: 'Training Programs',
+  'training-programs': 'Training Programs',
+  competitions: 'Competitions',
+  competition: 'Competitions',
 };
 
 const TYPE_LABELS = {
@@ -39,16 +56,21 @@ const TYPE_LABELS = {
   phd: 'PhD & Doctoral',
   national: 'National (Ethiopia)',
   international: 'International (Abroad)',
+  all: 'All Scopes',
 };
+
+/** The other scope for the same category, used by the empty state. */
+const OPPOSITE_TYPE = { national: 'international', international: 'national' };
 
 // Preset search examples for quick filtering
 const SEARCH_EXAMPLES = [
-  'Full Stack Development jobs in canada',
-  'Fully Funded Scholarship in netherland',
+  'Full Stack Development jobs',
+  'AWS Cloud Training Programs',
+  'Global Student Hackathons',
+  'EAII AI Training Fellowship',
+  'Fully Funded Scholarship Germany',
   'Software Engineering Internships',
-  'Remote React Developement jobs',
-  'Data Science internships abroad',
-  'Masters Degree scholarships in europe'
+  'NASA Space Apps Challenge',
 ];
 
 export const OpportunityList = () => {
@@ -122,16 +144,18 @@ export const OpportunityList = () => {
         const response = await api.get(`/search?${params.toString()}`);
         setOpportunities(response.data.data || []);
         setHistoricalFallback(!!response.data.historical_fallback);
-        if (response.data.searching_sources) {
+        
+        // Only show searching message if backend explicitly indicates sources are being searched
+        // Backend only sets this to true in async mode (sync mode completes before response)
+        if (response.data.searching_sources && !background) {
           setSearchMessage(response.data.message || 'Searching additional sources...');
-        } else if (background) {
+        } else {
           setSearchMessage('');
         }
       } else {
         const response = await api.get('/opportunities');
         setOpportunities(response.data || []);
       }
-      // ✅ Correct
     } catch (error) {
       console.error('Failed to fetch opportunities', error);
       setOpportunities([]);
@@ -142,8 +166,9 @@ export const OpportunityList = () => {
     }
   };
 
-  // While web discovery is running, poll until the backend reports the
-  // newly discovered results are ready, then combine them automatically.
+  // While web discovery is running in background (async mode), poll until the
+  // backend reports the newly discovered results are ready.
+  // Skip polling if sync mode is enabled (discovery completes before response).
   const pollInFlightRef = useRef(false);
   const pollCountRef = useRef(0);
 
@@ -162,7 +187,7 @@ export const OpportunityList = () => {
       } finally {
         pollInFlightRef.current = false;
       }
-    }, 12000);
+    }, 8000); // Poll every 8 seconds instead of 12
 
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -258,8 +283,11 @@ export const OpportunityList = () => {
   const getCategoryBadgeStyle = (catName) => {
     if (!catName) return 'bg-emerald-50 text-emerald-700 border-emerald-200';
     const n = catName.toLowerCase();
-    if (n.includes('scholarship')) return 'bg-amber-50 text-amber-700 border-amber-200';
-    if (n.includes('job')) return 'bg-cyan-50 text-cyan-700 border-cyan-200';
+    if (n.includes('scholarship')) return 'bg-purple-50 text-purple-700 border-purple-200';
+    if (n.includes('internship')) return 'bg-blue-50 text-blue-700 border-blue-200';
+    if (n.includes('job')) return 'bg-teal-50 text-teal-700 border-teal-200';
+    if (n.includes('training')) return 'bg-indigo-50 text-indigo-700 border-indigo-200';
+    if (n.includes('competition') || n.includes('contest') || n.includes('hackathon')) return 'bg-amber-50 text-amber-700 border-amber-200';
     return 'bg-emerald-50 text-emerald-700 border-emerald-200';
   };
 
@@ -267,28 +295,12 @@ export const OpportunityList = () => {
     if (!catName) return Globe2;
     const n = catName.toLowerCase();
     if (n.includes('scholarship')) return GraduationCap;
-    if (n.includes('job')) return Briefcase;
+    if (n.includes('internship')) return Briefcase;
+    if (n.includes('job')) return Building2;
+    if (n.includes('training')) return BookOpen;
+    if (n.includes('competition') || n.includes('contest') || n.includes('hackathon')) return Trophy;
     return Globe2;
   };
-
-  const formatDeadline = (deadline) => {
-    if (!deadline) return { text: 'Always Open', isUrgent: false };
-    const d = typeof deadline === 'string' ? deadline.split('T')[0] : deadline;
-    const targetDate = new Date(d);
-    const today = new Date();
-    const diffTime = targetDate - today;
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-
-    let isUrgent = diffDays > 0 && diffDays <= 14;
-    return { text: d, daysLeft: diffDays, isUrgent };
-  };
-
-  const eligibilityLabel = (status) => ({
-    eligible: 'Open to Ethiopians',
-    potentially_eligible: 'Likely open to Ethiopians',
-    not_eligible: 'Not open to Ethiopians',
-    unknown: 'Eligibility unknown',
-  }[status] || 'Eligibility unknown');
 
   const verificationLabel = (status) => ({
     verified: 'Verified',
@@ -297,12 +309,37 @@ export const OpportunityList = () => {
     suspicious: 'Suspicious',
   }[status] || status);
 
-  const eligibilityBadgeStyle = (status) => ({
-    eligible: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    potentially_eligible: 'bg-amber-50 text-amber-700 border-amber-200',
-    not_eligible: 'bg-red-50 text-red-700 border-red-200',
-    unknown: 'bg-slate-100 text-slate-600 border-slate-200',
-  }[status] || 'bg-slate-100 text-slate-600 border-slate-200');
+  // A browse page with no rows is usually a discovery gap rather than a real
+  // "nothing exists" answer, so say which page is empty and point at the other
+  // scope instead of leaving the user on a dead end.
+  const emptyStateCopy = useMemo(() => {
+    if (searchQuery && q) {
+      return {
+        title: 'No matching opportunities found',
+        body: `We could not find any result for "${searchQuery}". Try different keywords, or pick one of the popular searches above.`,
+      };
+    }
+
+    const catLabel = category ? CATEGORY_LABELS[category] : null;
+    const typeLabel = type ? TYPE_LABELS[type] : null;
+
+    if (catLabel && typeLabel) {
+      return {
+        title: `No ${typeLabel.toLowerCase()} ${catLabel.toLowerCase()} listed yet`,
+        body: `Nothing has been verified for ${typeLabel} ${catLabel} so far. We keep scanning employer and university pages in the background — check back shortly, or browse the other scope below.`,
+      };
+    }
+
+    return {
+      title: 'No matching opportunities found',
+      body: 'We could not find any results matching your search. Try different keywords or click one of the popular search terms above.',
+    };
+  }, [searchQuery, q, category, type]);
+
+  const alternateScopePath =
+    category && type && OPPOSITE_TYPE[type]
+      ? `/${category}/${OPPOSITE_TYPE[type]}`
+      : null;
 
   return (
     <div className="min-h-screen bg-slate-50/60 text-slate-800 font-sans relative overflow-hidden pb-20">
@@ -418,19 +455,87 @@ export const OpportunityList = () => {
               ))}
             </div>
 
-            {/* ROUTE BADGES */}
-            {(category || type) && (
-              <div className="flex items-center gap-2 mt-3 pt-2 border-t border-slate-200/60">
-                {category && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-800 text-xs font-semibold border border-emerald-200">
-                    <Filter className="h-3 w-3 text-emerald-600" />
-                    {CATEGORY_LABELS[category] || category}
-                  </span>
-                )}
-                {type && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-800 text-xs font-semibold border border-emerald-200">
-                    {TYPE_LABELS[type] || type}
-                  </span>
+            {/* CATEGORY SELECTOR PILLS */}
+            <div className="mt-5 pt-3 border-t border-slate-200/60 flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+              {[
+                { id: 'all', label: 'All Opportunities', path: '/search', icon: Globe2 },
+                { id: 'scholarships', label: 'Scholarships', path: '/scholarships/undergraduate', icon: GraduationCap },
+                { id: 'internships', label: 'Internships', path: '/internships/national', icon: Briefcase },
+                { id: 'jobs', label: 'Jobs', path: '/jobs/national', icon: Building2 },
+                { id: 'training', label: 'Training Programs', path: '/training/national', icon: BookOpen },
+                { id: 'competitions', label: 'Competitions', path: '/competitions/national', icon: Trophy },
+              ].map((tab) => {
+                const TabIcon = tab.icon;
+                const isSelected = (!category && tab.id === 'all') || (category && (category === tab.id || (tab.id === 'training' && category.includes('train')) || (tab.id === 'competitions' && category.includes('compet'))));
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => navigate(tab.path)}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all border ${
+                      isSelected
+                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/30 font-bold'
+                        : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200'
+                    }`}
+                  >
+                    <TabIcon className="h-3.5 w-3.5" />
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* SCOPE SELECTOR PILLS (For categories that have National / International scopes) */}
+            {category && (
+              <div className="mt-2.5 flex items-center gap-2 overflow-x-auto pb-1">
+                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider shrink-0 mr-1">
+                  Scope:
+                </span>
+                {category.includes('scholarship') ? (
+                  [
+                    { id: 'all', label: 'All Levels', path: `/${category}` },
+                    { id: 'undergraduate', label: 'Undergraduate', path: `/${category}/undergraduate` },
+                    { id: 'master', label: "Master's Degree", path: `/${category}/master` },
+                    { id: 'phd', label: 'PhD & Doctoral', path: `/${category}/phd` },
+                  ].map((s) => {
+                    const isScopeActive = (!type && s.id === 'all') || (type === s.id);
+                    return (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => navigate(s.path)}
+                        className={`px-3 py-1 rounded-lg text-xs font-medium transition-all shrink-0 border ${
+                          isScopeActive
+                            ? 'bg-purple-600 text-white border-purple-600 shadow-sm font-semibold'
+                            : 'bg-white/80 hover:bg-purple-50 text-slate-600 border-slate-200'
+                        }`}
+                      >
+                        {s.label}
+                      </button>
+                    );
+                  })
+                ) : (
+                  [
+                    { id: 'all', label: 'All Scopes', path: `/${category}` },
+                    { id: 'national', label: 'National (Ethiopia)', path: `/${category}/national` },
+                    { id: 'international', label: 'International (Abroad)', path: `/${category}/international` },
+                  ].map((s) => {
+                    const isScopeActive = (!type && s.id === 'all') || (type === s.id);
+                    return (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => navigate(s.path)}
+                        className={`px-3 py-1 rounded-lg text-xs font-medium transition-all shrink-0 border ${
+                          isScopeActive
+                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm font-semibold'
+                            : 'bg-white/80 hover:bg-emerald-50 text-slate-600 border-slate-200'
+                        }`}
+                      >
+                        {s.label}
+                      </button>
+                    );
+                  })
                 )}
               </div>
             )}
@@ -475,16 +580,29 @@ export const OpportunityList = () => {
             <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-100 mb-4">
               <Search className="h-8 w-8" />
             </div>
-            <h3 className="text-lg font-bold text-slate-900 mb-1">No matching opportunities found</h3>
+            <h3 className="text-lg font-bold text-slate-900 mb-1">{emptyStateCopy.title}</h3>
             <p className="text-sm text-slate-500 max-w-md mx-auto leading-relaxed">
-              We couldn't find any results matching your search query. Try searching with different keywords or click one of the popular search terms above.
+              {emptyStateCopy.body}
             </p>
-            <button
-              onClick={clearSearch}
-              className="mt-6 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold border border-emerald-200 transition-all"
-            >
-              Reset Search
-            </button>
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+              {(q || searchQuery) && (
+                <button
+                  onClick={clearSearch}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold border border-emerald-200 transition-all"
+                >
+                  Reset Search
+                </button>
+              )}
+              {alternateScopePath && (
+                <button
+                  onClick={() => navigate(alternateScopePath)}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold border border-slate-900 transition-all"
+                >
+                  Browse {TYPE_LABELS[OPPOSITE_TYPE[type]]}
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              )}
+            </div>
           </div>
         ) : (
           /* LIST OF OPPORTUNITIES */
@@ -499,25 +617,27 @@ export const OpportunityList = () => {
               const Icon = getIcon(item.category?.name);
               const isApplied = appliedIds.has(item.id);
               const isSaved = savedIds.has(item.id);
-              const deadlineInfo = formatDeadline(item.deadline);
+              const deadlineInfo = describeDeadline(item);
+              const deadlineClosed = deadlineInfo.kind === 'closed';
+              const eligibility = item.ethiopian_eligibility ?? 'unknown';
               const badgeClass = getCategoryBadgeStyle(item.category?.name);
 
               return (
                 <div
                   key={item.id}
                   onClick={() => handleDetailClick(item.id)}
-                  className={`group relative bg-white hover:bg-slate-50/80 rounded-2xl border transition-all duration-300 p-6 sm:p-7 shadow-sm hover:shadow-xl hover:shadow-slate-200/50 hover:-translate-y-0.5 cursor-pointer overflow-hidden ${isApplied
-                    ? 'border-emerald-400 bg-emerald-50/20'
-                    : 'border-slate-200 hover:border-emerald-300'
+                  className={`group relative bg-white hover:bg-gradient-to-br hover:from-white hover:to-slate-50/80 rounded-2xl border transition-all duration-300 ease-out p-6 sm:p-7 shadow-sm hover:shadow-2xl hover:shadow-emerald-500/10 hover:-translate-y-1.5 active:scale-[0.99] cursor-pointer overflow-hidden ${isApplied
+                    ? 'border-emerald-400 bg-emerald-50/20 shadow-emerald-500/5'
+                    : 'border-slate-200/90 hover:border-emerald-400'
                     }`}
                 >
                   <div className="flex flex-col md:flex-row gap-6 items-start relative z-10">
 
                     {/* CATEGORY ICON */}
                     <div
-                      className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border transition-transform duration-300 group-hover:scale-105 shadow-sm ${isApplied
+                      className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border transition-all duration-300 group-hover:scale-110 group-hover:rotate-1 shadow-sm ${isApplied
                         ? 'bg-emerald-100 border-emerald-300 text-emerald-800'
-                        : 'bg-emerald-50/80 border-emerald-200 text-emerald-600'
+                        : 'bg-emerald-50/80 border-emerald-200 text-emerald-600 group-hover:bg-emerald-100/90'
                         }`}
                     >
                       <Icon className="h-8 w-8 stroke-[1.75]" />
@@ -603,7 +723,7 @@ export const OpportunityList = () => {
                         <div className="flex flex-wrap items-center gap-y-2 gap-x-4 text-xs text-slate-500">
                           <div className="flex items-center gap-1.5">
                             <MapPin className="h-3.5 w-3.5 text-emerald-600" />
-                            <span className="text-slate-700 font-medium">{item.country?.name || 'Worldwide'}</span>
+                            <span className="text-slate-700 font-medium">{describeLocation(item)}</span>
                           </div>
 
                           {(item.funding || item.salary) && (
@@ -619,9 +739,12 @@ export const OpportunityList = () => {
                             </span>
                           )}
 
-                          <div className={`flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-semibold border ${eligibilityBadgeStyle(item.ethiopian_eligibility)}`}>
+                          <div
+                            className={`flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-semibold border ${eligibilityBadgeStyle(eligibility)}`}
+                            title={ELIGIBILITY_HINTS[eligibility] ?? ELIGIBILITY_HINTS.unknown}
+                          >
                             <Globe2 className="h-3 w-3" />
-                            <span>{eligibilityLabel(item.ethiopian_eligibility)}</span>
+                            <span>{describeEligibility(eligibility)}</span>
                           </div>
 
                           {item.verification_status && (
@@ -631,15 +754,28 @@ export const OpportunityList = () => {
                             </span>
                           )}
 
-                          {item.deadline_passed && (
+                          {deadlineClosed && (
                             <span className="px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-red-50 text-red-700 border border-red-300 flex items-center gap-1">
                               <Clock className="h-3 w-3" />
                               Deadline Passed
                             </span>
                           )}
 
-                          <div className={`flex items-center gap-1.5 font-medium ${item.deadline_passed ? 'text-red-600' : deadlineInfo.isUrgent ? 'text-amber-700 font-semibold' : 'text-slate-500'
-                            }`}>
+                          <div
+                            className={`flex items-center gap-1.5 font-medium ${deadlineClosed
+                              ? 'text-red-600'
+                              : deadlineInfo.isUrgent
+                                ? 'text-amber-700 font-semibold'
+                                : deadlineInfo.kind === 'none'
+                                  ? 'text-slate-400'
+                                  : 'text-slate-500'
+                              }`}
+                            title={
+                              deadlineInfo.kind === 'none'
+                                ? 'The source page did not publish a closing date. Confirm it on the official page before applying.'
+                                : undefined
+                            }
+                          >
                             <Calendar className="h-3.5 w-3.5" />
                             <span>Deadline: {deadlineInfo.text}</span>
                             {deadlineInfo.isUrgent && (
@@ -667,16 +803,22 @@ export const OpportunityList = () => {
                           <button
                             type="button"
                             onClick={(e) => handleApply(item, e)}
-                            disabled={isApplied || item.deadline_passed}
-                            title={item.deadline_passed ? 'This listing deadline has passed' : 'Apply to this opportunity'}
-                            className={`inline-flex items-center gap-1.5 text-xs font-bold px-5 py-2 rounded-xl transition-all shadow-sm ${item.deadline_passed
+                            disabled={isApplied || deadlineClosed}
+                            title={
+                              deadlineClosed
+                                ? 'This listing deadline has passed'
+                                : deadlineInfo.kind === 'none'
+                                  ? 'No deadline published — confirm it on the official page'
+                                  : 'Apply to this opportunity'
+                            }
+                            className={`inline-flex items-center gap-1.5 text-xs font-bold px-5 py-2 rounded-xl transition-all shadow-sm ${deadlineClosed
                               ? 'bg-slate-200 text-slate-500 border border-slate-300 cursor-not-allowed'
                               : isApplied
                                 ? 'bg-emerald-100 text-emerald-800 border border-emerald-300 cursor-default'
                                 : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-600/20 active:scale-95'
                               }`}
                           >
-                            {item.deadline_passed ? (
+                            {deadlineClosed ? (
                               <>
                                 <Clock className="h-3.5 w-3.5" />
                                 <span>Deadline Passed</span>

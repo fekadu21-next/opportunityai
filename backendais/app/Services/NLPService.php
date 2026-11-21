@@ -1,13 +1,21 @@
 <?php
-
 namespace App\Services;
-
 class NLPService
 {
+    private TypoCorrectionService $typoCorrection;
+
+    public function __construct(TypoCorrectionService $typoCorrection)
+    {
+        $this->typoCorrection = $typoCorrection;
+    }
+
     public function extractKeywords(string $query): array
     {
-        $queryLower = strtolower(trim($query));
         $queryOriginal = trim($query);
+
+        // Use AI-based typo correction
+        $queryLower = $this->typoCorrection->correct($queryOriginal);
+        $queryLower = strtolower($queryLower);
 
         // Amharic & common local terms → normalize to English tokens for filtering
         $amharicMap = [
@@ -24,6 +32,10 @@ class NLPService
             'ጀርመን' => 'germany',
             'ኢትዮጵያ' => 'ethiopia',
             'ካናዳ' => 'canada',
+            'ስልጠና' => 'training',
+            'ስልጠናዎች' => 'training',
+            'ውድድር' => 'competition',
+            'ውድድሮች' => 'competition',
         ];
 
         foreach ($amharicMap as $am => $en) {
@@ -41,7 +53,7 @@ class NLPService
         $tags = [];
 
         // =========================
-        // ✅ CATEGORY (ONLY 3 TYPES)
+        // ✅ CATEGORY DETECTION
         // =========================
         if (str_contains($queryLower, 'scholarship')) {
             $category = 'Scholarship';
@@ -49,6 +61,10 @@ class NLPService
             $category = 'Internship';
         } elseif (str_contains($queryLower, 'job')) {
             $category = 'Job';
+        } elseif (str_contains($queryLower, 'training') || str_contains($queryLower, 'bootcamp') || str_contains($queryLower, 'workshop') || str_contains($queryLower, 'course')) {
+            $category = 'Training';
+        } elseif (str_contains($queryLower, 'competition') || str_contains($queryLower, 'contest') || str_contains($queryLower, 'hackathon') || str_contains($queryLower, 'challenge')) {
+            $category = 'Competition';
         }
 
         // =========================
@@ -136,7 +152,17 @@ class NLPService
             'business',
             'medicine',
             'law',
-            'data science'
+            'data science',
+            'accounting',
+            'finance',
+            'economics',
+            'marketing',
+            'management',
+            'human resources',
+            'healthcare',
+            'education',
+            'agriculture',
+            'environmental science'
         ];
 
         foreach ($fields as $field) {
@@ -187,30 +213,14 @@ class NLPService
         }
 
         // =========================
-        // ✅ TYPO CORRECTIONS
-        // =========================
-        $typos = [
-            '/\bjobbs\b/i' => 'jobs',
-            '/\bscholorships?\b/i' => 'scholarship',
-            '/\binternshps?\b/i' => 'internship',
-            '/\bopurtunity\b/i' => 'opportunity',
-            '/\bopertunity\b/i' => 'opportunity',
-            '/\bopportunites\b/i' => 'opportunities',
-            '/\bmathers\b/i' => 'masters',
-            '/\bpayed\b/i' => 'paid',
-            '/\bfullstack\b/i' => 'full stack',
-            '/\bdevelopement\b/i' => 'development',
-            '/\bnetherland\b/i' => 'netherlands',
-        ];
-        $queryLower = preg_replace(array_keys($typos), array_values($typos), $queryLower);
-
-        // =========================
         // ✅ CLEAN KEYWORDS
         // =========================
         $stopwords = [
             'scholarship','scholarships',
             'internship','internships',
             'job','jobs',
+            'training','trainings','program','programs','bootcamp','bootcamps',
+            'competition','competitions','contest','contests','hackathon','hackathons','challenge',
             'phd','masters','msc','bachelor','degree','degrees',
             'fully funded','partial',
             'national','international',
@@ -219,6 +229,16 @@ class NLPService
             'africa','african','asia','asian',
             'in','for','at','with'
         ];
+
+        // Keep technical terms in keywords for better matching
+        // Don't remove developer/engineer/programming as they are critical for job searches
+        $technicalTerms = ['developer', 'engineer', 'programming', 'software'];
+        foreach ($technicalTerms as $term) {
+            if (str_contains($queryLower, $term)) {
+                // Ensure technical terms are not removed from keywords
+                $stopwords = array_diff($stopwords, [$term]);
+            }
+        }
 
         if ($country && !in_array($country, ['Ethiopia', 'Europe', 'Africa', 'Asia', 'International', 'Worldwide'], true)) {
             $stopwords[] = strtolower($country);
@@ -241,7 +261,10 @@ class NLPService
 
         $keywords = $queryLower;
         foreach ($stopwords as $word) {
-            $keywords = preg_replace('/\b' . preg_quote($word, '/') . '\b/i', '', $keywords);
+            // Don't remove technical terms that are critical for job searches
+            if (!in_array($word, ['developer', 'engineer', 'programming', 'software'], true)) {
+                $keywords = preg_replace('/\b' . preg_quote($word, '/') . '\b/i', '', $keywords);
+            }
         }
 
         $keywords = preg_replace('/\s+/', ' ', $keywords);

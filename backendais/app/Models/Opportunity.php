@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Casts\EmbeddingVector;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 
 class Opportunity extends Model
@@ -23,6 +24,9 @@ class Opportunity extends Model
         'funding',
         'salary',
         'deadline',
+        'deadline_raw',
+        'deadline_status',
+        'deadline_status_reason',
 
         'official_url',
         'source_url',
@@ -51,7 +55,6 @@ class Opportunity extends Model
         'application_domain',
         'application_verification_reason',
         'application_checked_at',
-        'deadline_status',
         'last_checked_at',
         'canonical_url',
         'content_hash',
@@ -89,6 +92,34 @@ class Opportunity extends Model
         'embedding' => EmbeddingVector::class,
         'embedding_generated_at' => 'datetime',
     ];
+
+    /**
+     * `deadline_passed` is a derived value, not a column, but the React cards
+     * already read it to render the "Deadline Passed" badge and to disable the
+     * Apply button. Appending it here guarantees every endpoint (search, list,
+     * show, similar) sends the flag instead of leaving it undefined.
+     */
+    protected $appends = ['deadline_passed', 'has_deadline'];
+
+    protected function deadlinePassed(): Attribute
+    {
+        return Attribute::get(function (): bool {
+            if ($this->deadline_status === 'expired') {
+                return true;
+            }
+
+            return $this->deadline !== null && $this->deadline->lt(now()->startOfDay());
+        });
+    }
+
+    /**
+     * True only when the source page actually published a closing date.
+     * A null deadline means "not stated by the source", never "always open".
+     */
+    protected function hasDeadline(): Attribute
+    {
+        return Attribute::get(fn (): bool => $this->deadline !== null);
+    }
 
     public function hasEmbedding(): bool
     {

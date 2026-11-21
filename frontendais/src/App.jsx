@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { Layout } from './components/Layout';
 import { Home } from './pages/Home';
 import { About } from './pages/About';
+import { Contact } from './pages/Contact';
 import { Login } from './pages/Login';
 import { Register } from './pages/Register';
 import { Dashboard } from './pages/Dashboard';
@@ -13,6 +14,11 @@ import { AdminDashboard } from './pages/AdminDashboard';
 import { Interests } from './pages/Interests';
 import { OpportunityList } from './pages/OpportunityList';
 import { OpportunityDetail } from './pages/OpportunityDetail';
+import { VerifyEmail } from './pages/VerifyEmail';
+import { OnboardingProfile } from './pages/OnboardingProfile';
+import { OnboardingSkills } from './pages/OnboardingSkills';
+import { OnboardingPreferences } from './pages/OnboardingPreferences';
+import { OnboardingSummary } from './pages/OnboardingSummary';
 
 // Protected Route wrapper
 const ProtectedRoute = ({ children, requireAdmin = false }) => {
@@ -51,9 +57,19 @@ function AppRoutes() {
         {/* Public Routes */}
         <Route index element={<Home />} />
         <Route path="about" element={<About />} />
+        <Route path="contact" element={<Contact />} />
         
+        {/* Email Verification & 3-Step Onboarding Routes */}
+        <Route path="verify-email" element={<ProtectedRoute><VerifyEmail /></ProtectedRoute>} />
+        <Route path="onboarding" element={<Navigate to="/onboarding/profile" replace />} />
+        <Route path="onboarding/profile" element={<ProtectedRoute><OnboardingProfile /></ProtectedRoute>} />
+        <Route path="onboarding/skills" element={<ProtectedRoute><OnboardingSkills /></ProtectedRoute>} />
+        <Route path="onboarding/preferences" element={<ProtectedRoute><OnboardingPreferences /></ProtectedRoute>} />
+        <Route path="onboarding/summary" element={<ProtectedRoute><OnboardingSummary /></ProtectedRoute>} />
+
         {/* Opportunity List Routes */}
         <Route path="search" element={<OpportunityList />} />
+        <Route path=":category" element={<OpportunityList />} />
         <Route path=":category/:type" element={<OpportunityList />} />
         <Route path="opportunity/:id" element={<ProtectedRoute><OpportunityDetail /></ProtectedRoute>} />
 

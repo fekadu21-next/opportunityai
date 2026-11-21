@@ -46,17 +46,44 @@ class SearchStrategyService
         $maxQueries = $maxQueries ?? (int) config('opportunity.max_queries_per_run', 20);
         $hasKeywords = !empty(trim($filters['keywords'] ?? ''));
 
-        // If user provided specific search keywords, prioritize job_board strategy first
-        // so candidate URLs from real job boards are fetched within the query budget.
+        $category = $filters['category'] ?? null;
+        $categoryLower = strtolower((string) $category);
+        $keywords = trim($filters['keywords'] ?? '');
+
+        $isScholarship = ($categoryLower === 'scholarship') ||
+            (bool) preg_match('/\b(scholarship|scholarships|fellowship|grant)\b/i', $keywords);
+        $isJob = ($categoryLower === 'job') ||
+            (bool) preg_match('/\b(job|jobs|hiring|career|careers|developer|engineer|fullstack|frontend|backend)\b/i', $keywords);
+
         if ($hasKeywords) {
-            $strategies = [
-                'job_board' => $this->jobBoardQueries($filters['category'] ?? null, $filters['degree'] ?? null, $filters['keywords'] ?? ''),
-                'global' => $this->globalQueries($filters['category'] ?? null, $filters['degree'] ?? null, $filters['study_field'] ?? null, $filters['keywords'] ?? ''),
-                'trusted_source' => $this->trustedSourceQueries($filters['category'] ?? null, $filters['keywords'] ?? ''),
-                'africa' => $this->africaQueries($filters['category'] ?? null, $filters['degree'] ?? null, $filters['study_field'] ?? null),
-                'ethiopia' => $this->ethiopiaQueries($filters['category'] ?? null, $filters['degree'] ?? null, $filters['study_field'] ?? null),
-                'field' => $this->fieldQueries($filters['category'] ?? null, $filters['degree'] ?? null),
-            ];
+            if ($isScholarship) {
+                // For scholarship searches: prioritize targeted global queries and trusted scholarship sources.
+                // Do NOT query job boards (weworkremotely, remote.co) for scholarships!
+                $strategies = [
+                    'global' => $this->globalQueries($filters['category'] ?? null, $filters['degree'] ?? null, $filters['study_field'] ?? null, $filters['keywords'] ?? ''),
+                    'trusted_source' => $this->trustedSourceQueries($filters['category'] ?? null, $filters['keywords'] ?? '', $filters['degree'] ?? null),
+                    'field' => $this->fieldQueries($filters['category'] ?? null, $filters['degree'] ?? null),
+                    'africa' => $this->africaQueries($filters['category'] ?? null, $filters['degree'] ?? null, $filters['study_field'] ?? null),
+                    'ethiopia' => $this->ethiopiaQueries($filters['category'] ?? null, $filters['degree'] ?? null, $filters['study_field'] ?? null),
+                ];
+            } elseif ($isJob) {
+                $strategies = [
+                    'job_board' => $this->jobBoardQueries($filters['category'] ?? null, $filters['degree'] ?? null, $filters['keywords'] ?? ''),
+                    'global' => $this->globalQueries($filters['category'] ?? null, $filters['degree'] ?? null, $filters['study_field'] ?? null, $filters['keywords'] ?? ''),
+                    'trusted_source' => $this->trustedSourceQueries($filters['category'] ?? null, $filters['keywords'] ?? ''),
+                    'ethiopia' => $this->ethiopiaQueries($filters['category'] ?? null, $filters['degree'] ?? null, $filters['study_field'] ?? null),
+                    'field' => $this->fieldQueries($filters['category'] ?? null, $filters['degree'] ?? null),
+                ];
+            } else {
+                $strategies = [
+                    'global' => $this->globalQueries($filters['category'] ?? null, $filters['degree'] ?? null, $filters['study_field'] ?? null, $filters['keywords'] ?? ''),
+                    'trusted_source' => $this->trustedSourceQueries($filters['category'] ?? null, $filters['keywords'] ?? ''),
+                    'job_board' => $this->jobBoardQueries($filters['category'] ?? null, $filters['degree'] ?? null, $filters['keywords'] ?? ''),
+                    'africa' => $this->africaQueries($filters['category'] ?? null, $filters['degree'] ?? null, $filters['study_field'] ?? null),
+                    'ethiopia' => $this->ethiopiaQueries($filters['category'] ?? null, $filters['degree'] ?? null, $filters['study_field'] ?? null),
+                    'field' => $this->fieldQueries($filters['category'] ?? null, $filters['degree'] ?? null),
+                ];
+            }
         } else {
             $strategies = [
                 'trusted_source' => $this->trustedSourceQueries($filters['category'] ?? null, $filters['keywords'] ?? ''),
@@ -156,8 +183,23 @@ class SearchStrategyService
         $ctx = $this->contextTokens($category, $degree, $field);
 
         if ($keywords !== '') {
-            $out[] = $this->q("$keywords jobs hiring $y", 'global', $category);
-            $out[] = $this->q("$keywords careers $y", 'global', $category);
+            $categoryLower = strtolower((string) $category);
+            $isScholarship = ($categoryLower === 'scholarship') ||
+                (bool) preg_match('/\b(scholarship|scholarships|fellowship|grant)\b/i', $keywords);
+            $isJob = ($categoryLower === 'job') ||
+                (bool) preg_match('/\b(job|jobs|hiring|career|careers)\b/i', $keywords);
+
+            if ($isScholarship) {
+                $out[] = $this->q("$keywords $y", 'global', $category);
+                $out[] = $this->q($keywords, 'global', $category);
+                $out[] = $this->q("$keywords international students $y", 'global', $category);
+            } elseif ($isJob) {
+                $out[] = $this->q("$keywords jobs hiring $y", 'global', $category);
+                $out[] = $this->q("$keywords careers $y", 'global', $category);
+            } else {
+                $out[] = $this->q("$keywords $y", 'global', $category);
+                $out[] = $this->q($keywords, 'global', $category);
+            }
         }
 
         foreach ($this->types($category) as $type) {
@@ -225,6 +267,30 @@ class SearchStrategyService
             'scholarships for African students {field} $y',
             'internships for African students {field} $y',
             'jobs for African professionals {field} $y',
+            'fully funded scholarships Africa $y',
+            'African development scholarships $y',
+            'African Union scholarships $y',
+            'African leadership fellowships $y',
+            'African youth opportunities $y',
+            'African women scholarships $y',
+            'East Africa scholarships $y',
+            'West Africa scholarships $y',
+            'Southern Africa scholarships $y',
+            'North Africa scholarships $y',
+            'Central Africa scholarships $y',
+            'African graduate jobs $y',
+            'African remote jobs $y',
+            'African startup jobs $y',
+            'African NGO jobs $y',
+            'African government jobs $y',
+            'African internships paid $y',
+            'African research fellowships $y',
+            'African exchange programs $y',
+            'African study abroad $y',
+            'African training programs $y',
+            'African hackathons $y',
+            'African business competitions $y',
+            'African innovation challenges $y',
         ];
 
         foreach ($templates as $template) {
@@ -242,19 +308,92 @@ class SearchStrategyService
         $out = [];
         $ctx = $this->contextTokens($category, $degree, $field);
 
-        $templates = [
-            'scholarships for Ethiopian students $y',
-            'fully funded scholarships for Ethiopian students $y',
-            'Ethiopian students international scholarships $y',
-            'internships for Ethiopian students $y',
-            'paid internships for Ethiopian students $y',
-            'jobs for Ethiopian graduates $y',
-            'Ethiopian professionals remote jobs $y',
-            'remote jobs for Ethiopians $y',
-            'Ethiopia diaspora opportunities $y',
-            'scholarships for Ethiopian students {field} $y',
-            'jobs for Ethiopian graduates {field} $y',
-        ];
+        $categoryLower = strtolower((string) $category);
+        $templates = match ($categoryLower) {
+            'internship' => [
+                'internships for Ethiopian students $y',
+                'paid internships for Ethiopian students $y',
+                'internships in Ethiopia $y',
+                'internships in Addis Ababa $y',
+                'Ethiopian graduate internships $y',
+                'Ethiopian remote internships $y',
+                'summer internships Ethiopia $y',
+                'Ethiopian NGO internships $y',
+                'Ethiopian government internships $y',
+                'Ethiopian university internships $y',
+                'Ethiopian startup internships $y',
+                'Ethiopian corporate internships $y',
+                'Ethiopian research internships $y',
+                'internships Hawassa $y',
+                'internships Jimma $y',
+                'internships Bahir Dar $y',
+                'internships Mekelle $y',
+                'internships Dire Dawa $y',
+            ],
+            'scholarship' => [
+                'scholarships for Ethiopian students $y',
+                'fully funded scholarships for Ethiopian students $y',
+                'Ethiopian students international scholarships $y',
+                'scholarships for Ethiopian students {field} $y',
+                'Ethiopian government scholarships $y',
+                'Ethiopian university scholarships $y',
+                'Ethiopian study abroad scholarships $y',
+                'Ethiopian masters scholarships $y',
+                'Ethiopian PhD scholarships $y',
+                'Ethiopian undergraduate scholarships $y',
+                'Ethiopian women scholarships $y',
+                'Ethiopian development scholarships $y',
+                'Ethiopian research grants $y',
+                'Ethiopian fellowship programs $y',
+                'Ethiopian exchange programs $y',
+                'Ethiopian merit scholarships $y',
+                'Ethiopian need-based scholarships $y',
+            ],
+            'job' => [
+                'jobs for Ethiopian graduates $y',
+                'Ethiopian professionals remote jobs $y',
+                'remote jobs for Ethiopians $y',
+                'jobs for Ethiopian graduates {field} $y',
+                'Ethiopian graduate jobs $y',
+                'Ethiopian entry level jobs $y',
+                'Ethiopian government jobs $y',
+                'Ethiopian NGO jobs $y',
+                'Ethiopian private sector jobs $y',
+                'Ethiopian startup jobs $y',
+                'Ethiopian tech jobs $y',
+                'Ethiopian IT jobs $y',
+                'Ethiopian finance jobs $y',
+                'Ethiopian engineering jobs $y',
+                'Ethiopian healthcare jobs $y',
+                'Ethiopian education jobs $y',
+                'jobs in Addis Ababa $y',
+                'jobs in Hawassa $y',
+                'jobs in Jimma $y',
+                'jobs in Bahir Dar $y',
+                'jobs in Mekelle $y',
+                'jobs in Dire Dawa $y',
+                'Ethiopian work from home jobs $y',
+                'Ethiopian freelance jobs $y',
+                'Ethiopian contract jobs $y',
+            ],
+            default => [
+                'scholarships for Ethiopian students $y',
+                'internships for Ethiopian students $y',
+                'jobs for Ethiopian graduates $y',
+                'remote jobs for Ethiopians $y',
+                'Ethiopian training programs $y',
+                'Ethiopian workshops $y',
+                'Ethiopian conferences $y',
+                'Ethiopian seminars $y',
+                'Ethiopian hackathons $y',
+                'Ethiopian competitions $y',
+                'Ethiopian fellowships $y',
+                'Ethiopian grants $y',
+                'Ethiopian awards $y',
+                'Ethiopian prizes $y',
+                'Ethiopian opportunities $y',
+            ],
+        };
 
         foreach ($templates as $template) {
             $query = $this->fillTemplate($template, $ctx, $y);
@@ -282,7 +421,13 @@ class SearchStrategyService
 
         foreach ($fields as $field) {
             foreach ($this->types($category) as $type) {
-                $typeLabel = $type === 'scholarship' ? 'scholarships' : ($type === 'internship' ? 'internships' : 'jobs');
+                $typeLabel = match ($type) {
+                    'scholarship' => 'scholarships',
+                    'internship' => 'internships',
+                    'training' => 'training programs',
+                    'competition' => 'competitions',
+                    default => 'jobs',
+                };
                 foreach ($levels as $level) {
                     $out[] = $this->q(
                         "{$this->slugify($field)} {$typeLabel} international students $y",
@@ -302,11 +447,27 @@ class SearchStrategyService
      *
      * @return array<int, array{query:string, strategy:string, category:?string, source_id:int, source_name:string, field:null, level:null}>
      */
-    public function trustedSourceQueries(?string $category, string $keywords = ''): array
+    public function trustedSourceQueries(?string $category, string $keywords = '', ?string $degree = null): array
     {
         $out = [];
 
-        $sources = TrustedSource::active()->withTrustScore(70)->get();
+        $sourcesQuery = TrustedSource::active()->withTrustScore(70);
+        $categoryLower = strtolower((string) $category);
+        $isScholarship = ($categoryLower === 'scholarship') ||
+            (bool) preg_match('/\b(scholarship|scholarships|fellowship|grant)\b/i', $keywords);
+
+        // If searching scholarships, prioritize scholarship-granting trusted sources
+        if ($isScholarship) {
+            $sourcesQuery->where(function ($q) {
+                $q->whereIn('domain', [
+                    'daad.de', 'erasmusplus.eu', 'chevening.org', 'fulbright.org',
+                    'commonwealthscholarships.org', 'rhodeshouse.ox.ac.uk', 'ox.ac.uk',
+                    'mastercardfdn.org', 'fordfoundation.org', 'unesco.org'
+                ])->orWhere('source_type', 'scholarship_org');
+            });
+        }
+
+        $sources = $sourcesQuery->get();
 
         foreach ($sources as $source) {
             $parts = ['site:' . $source->domain];
@@ -315,13 +476,24 @@ class SearchStrategyService
                 $parts[] = $source->url_pattern;
             }
 
-            $categoryPattern = $this->categoryPattern($category);
-            if ($categoryPattern) {
-                $parts[] = $categoryPattern;
-            }
+            if ($isScholarship) {
+                $parts[] = 'scholarship';
+                if ($degree) {
+                    $parts[] = strtolower($degree);
+                } elseif (preg_match('/\b(master|masters|msc)\b/i', $keywords)) {
+                    $parts[] = 'master';
+                } elseif (preg_match('/\bphd\b/i', $keywords)) {
+                    $parts[] = 'phd';
+                }
+            } else {
+                $categoryPattern = $this->categoryPattern($category);
+                if ($categoryPattern) {
+                    $parts[] = $categoryPattern;
+                }
 
-            if ($keywords !== '') {
-                $parts[] = $keywords;
+                if ($keywords !== '') {
+                    $parts[] = $keywords;
+                }
             }
 
             $out[] = $this->q(implode(' ', $parts), 'trusted_source', $category, [
@@ -360,7 +532,7 @@ class SearchStrategyService
         if ($category) {
             return [strtolower($category)];
         }
-        return ['scholarship', 'internship', 'job'];
+        return ['scholarship', 'internship', 'job', 'training', 'competition'];
     }
 
     protected function globalTemplates(string $type, int $y): array
@@ -373,12 +545,88 @@ class SearchStrategyService
                 'scholarships for international students $y',
                 '{field} scholarships international students $y',
                 'international scholarships {level} $y',
+                'merit based scholarships {field} $y',
+                'need based scholarships international $y',
+                'government scholarships {level} $y',
+                'university scholarships international students $y',
+                'research grants {field} $y',
+                'fellowship programs {field} $y',
+                'postgraduate scholarships $y',
+                'undergraduate scholarships $y',
+                'phd scholarships {field} $y',
+                'masters scholarships {field} $y',
+                'study abroad scholarships $y',
+                'exchange program scholarships $y',
+                'summer school scholarships $y',
+                'conference grants $y',
+                'travel grants students $y',
             ],
             'internship' => [
                 'international internships $y',
                 'paid internships international students $y',
                 '{field} internships international students $y',
                 'graduate internships international $y',
+                'summer internships {field} $y',
+                'remote internships {field} $y',
+                'research internships {field} $y',
+                'corporate internships $y',
+                'startup internships $y',
+                'nonprofit internships $y',
+                'government internships $y',
+                'university internships $y',
+                'unpaid internships {field} $y',
+                'internship abroad programs $y',
+                'graduate trainee programs $y',
+                'co-op programs {field} $y',
+                'placement year internships $y',
+                'virtual internships $y',
+                'part-time internships $y',
+                'full-time internships $y',
+            ],
+            'training' => [
+                'international training programs $y',
+                'free certification training courses $y',
+                '{field} training bootcamp $y',
+                'professional training fellowship $y',
+                'online courses certification $y',
+                'professional development workshops $y',
+                'skill development programs $y',
+                'technical training {field} $y',
+                'leadership training programs $y',
+                'management training courses $y',
+                'certification prep courses $y',
+                'language training programs $y',
+                'digital skills training $y',
+                'coding bootcamps $y',
+                'data science bootcamps $y',
+                'web development training $y',
+                'project management training $y',
+                'agile scrum training $y',
+                ' entrepreneurship training $y',
+                'business skills training $y',
+            ],
+            'competition' => [
+                'international student competitions $y',
+                'global hackathons challenges $y',
+                '{field} student competition awards $y',
+                'innovation challenge prize $y',
+                'coding competitions $y',
+                'research paper competitions $y',
+                'business plan competitions $y',
+                'startup pitch competitions $y',
+                'design competitions $y',
+                'essay writing competitions $y',
+                'debate competitions $y',
+                'math olympiad $y',
+                'science fair competitions $y',
+                'robotics competitions $y',
+                'hackathon prizes $y',
+                'case study competitions $y',
+                'student innovation awards $y',
+                'academic competitions $y',
+                'talent competitions $y',
+                'art competitions $y',
+                'photography competitions $y',
             ],
             default => [
                 'remote jobs international applicants $y',
@@ -386,6 +634,21 @@ class SearchStrategyService
                 'jobs for international applicants $y',
                 '{field} jobs international $y',
                 'entry level jobs international $y',
+                'remote work opportunities $y',
+                'work from home jobs $y',
+                'digital nomad jobs $y',
+                'freelance opportunities $y',
+                'contract jobs remote $y',
+                'part-time jobs remote $y',
+                'full-time remote jobs $y',
+                'startup jobs international $y',
+                'tech jobs remote $y',
+                'software developer jobs $y',
+                'data analyst jobs $y',
+                'project manager jobs $y',
+                'consulting jobs international $y',
+                'graduate trainee jobs $y',
+                'executive positions international $y',
             ],
         };
     }
@@ -428,7 +691,9 @@ class SearchStrategyService
             'scholarship' => 'scholarship fellowship grant',
             'job' => 'job career employment vacancy',
             'internship' => 'internship trainee placement',
-            default => 'scholarship internship job opportunity',
+            'training' => 'training program course bootcamp workshop',
+            'competition' => 'competition contest hackathon challenge award',
+            default => 'scholarship internship job training competition opportunity',
         };
     }
 

@@ -1,20 +1,18 @@
 @echo off
 REM ============================================================
-REM OpportunityAI - Queue Worker (Windows)
-REM Processes background jobs needed by live web discovery:
+REM OpportunityAI - Queue Workers (Windows)
+REM Ensures the discovery/embeddings queue workers are running.
+REM Utilizes scripts\ensure_queue_workers.ps1 which is idempotent:
+REM it starts exactly the right number of workers (never more).
+REM
 REM   discovery   -> RunDiscoveryJob (SerpAPI + extraction + save) -- HIGH priority
-REM   default     -> ExtractOpportunityJob (scheduled pipeline)
+REM   default     -> ExtractOpportunityJob (scheduled/sweep pipeline)
 REM   embeddings  -> GenerateOpportunityEmbedding (Gemini -> pgvector)
 REM
-REM Run this so user-triggered web discovery completes in the
-REM background while search responses stay fast (two-stage flow).
-REM Keep it running, or add to Task Scheduler at logon:
-REM   Program:  C:\path\to\php.exe
-REM   Add args: %~dp0..\artisan queue:work --queue=discovery,default,embeddings --tries=1
+REM Run manually, or register in Task Scheduler:
+REM   Trigger:  At logon + every 5 minutes
+REM   Program:  powershell.exe
+REM   Add args: -NoProfile -ExecutionPolicy Bypass -File "%~dp0ensure_queue_workers.ps1"
 REM ============================================================
 
-SET BASE=%~dp0..
-cd /d "%BASE%"
-
-echo [%date% %time%] Starting queue worker (discovery,default,embeddings)...
-php artisan queue:work --queue=discovery,default,embeddings --tries=1
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0ensure_queue_workers.ps1"

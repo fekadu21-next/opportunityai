@@ -12,10 +12,10 @@ import {
   Globe,
   Check,
   ShieldCheck,
-  Compass
+  Compass,
+  Sparkles,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { Button } from './Button';
 import { useTranslation } from 'react-i18next';
 
 export const Navbar = () => {
@@ -24,7 +24,6 @@ export const Navbar = () => {
   const navigate = useNavigate();
   const location = useLocation();
 
-  // State
   const [isOpen, setIsOpen] = useState(false);
   const [darkMode, setDarkMode] = useState(false);
   const [langDropdownOpen, setLangDropdownOpen] = useState(false);
@@ -35,218 +34,276 @@ export const Navbar = () => {
 
   // Initialize theme
   useEffect(() => {
-    if (
-      localStorage.theme === 'dark' ||
-      (!('theme' in localStorage) &&
-        window.matchMedia('(prefers-color-scheme: dark)').matches)
-    ) {
-      setDarkMode(true);
-      document.documentElement.classList.add('dark');
-    } else {
-      setDarkMode(false);
-      document.documentElement.classList.remove('dark');
-    }
+    const savedTheme = localStorage.getItem('theme');
+    const prefersDark = window.matchMedia(
+      '(prefers-color-scheme: dark)'
+    ).matches;
+
+    const shouldUseDark =
+      savedTheme === 'dark' ||
+      (savedTheme === null && prefersDark);
+
+    setDarkMode(shouldUseDark);
+    document.documentElement.classList.toggle('dark', shouldUseDark);
   }, []);
 
-  // Close dropdowns on click outside
+  // Close dropdowns when clicking outside
   useEffect(() => {
     const handleClickOutside = (event) => {
-      if (langRef.current && !langRef.current.contains(event.target)) {
+      if (
+        langRef.current &&
+        !langRef.current.contains(event.target)
+      ) {
         setLangDropdownOpen(false);
       }
-      if (userRef.current && !userRef.current.contains(event.target)) {
+
+      if (
+        userRef.current &&
+        !userRef.current.contains(event.target)
+      ) {
         setUserDropdownOpen(false);
       }
     };
+
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
   }, []);
 
+  // Close mobile menu after route navigation
+  useEffect(() => {
+    setIsOpen(false);
+    setUserDropdownOpen(false);
+    setLangDropdownOpen(false);
+  }, [location.pathname]);
+
+  // Dark mode
   const toggleTheme = () => {
-    if (darkMode) {
-      document.documentElement.classList.remove('dark');
-      localStorage.theme = 'light';
-      setDarkMode(false);
-    } else {
-      document.documentElement.classList.add('dark');
-      localStorage.theme = 'dark';
-      setDarkMode(true);
-    }
+    const nextTheme = !darkMode;
+
+    setDarkMode(nextTheme);
+    document.documentElement.classList.toggle('dark', nextTheme);
+    localStorage.setItem('theme', nextTheme ? 'dark' : 'light');
   };
 
+  // Language selection
   const changeLanguage = (code) => {
     i18n.changeLanguage(code);
     localStorage.setItem('i18nextLng', code);
     setLangDropdownOpen(false);
   };
 
+  // Logout
   const handleLogout = async () => {
-    await logout();
-    setIsOpen(false);
-    setUserDropdownOpen(false);
-    navigate('/login');
+    try {
+      await logout();
+      setIsOpen(false);
+      setUserDropdownOpen(false);
+      navigate('/login');
+    } catch (error) {
+      console.error('Logout failed:', error);
+    }
   };
 
-  const isActive = (path) =>
-    location.pathname === path || location.pathname.startsWith(path + '/');
+  // Active navigation link
+  const isActive = (path) => {
+    if (path === '/') {
+      return location.pathname === '/';
+    }
 
-  // Updated link styling: pure white background contrast, medium bold slate text
+    return (
+      location.pathname === path ||
+      location.pathname.startsWith(`${path}/`)
+    );
+  };
+
+  // Scroll to homepage sections
+  const handleHowItWorks = (event) => {
+    if (location.pathname === '/') {
+      const element = document.getElementById('how-it-works');
+
+      if (element) {
+        event.preventDefault();
+        element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+  };
+
+  const handleExploreCategories = (event) => {
+    if (location.pathname === '/') {
+      const element =
+        document.getElementById('explore-domains') ||
+        document.getElementById('categories');
+
+      if (element) {
+        event.preventDefault();
+        element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+  };
+
+  // Desktop navigation styles
   const linkStyles = (path) => `
-    relative py-2 text-[15px] font-medium tracking-normal transition-colors duration-200 cursor-pointer flex items-center gap-1
+    relative inline-flex items-center gap-1.5
+    whitespace-nowrap py-2 text-[13px] xl:text-sm
+    font-semibold tracking-[-0.01em]
+    transition-all duration-200
+    after:absolute after:bottom-0 after:left-0
+    after:h-[2px] after:rounded-full
+    after:bg-gradient-to-r after:from-blue-600 after:to-violet-500
+    after:transition-all after:duration-300
     ${isActive(path)
-      ? 'text-blue-600 dark:text-blue-400 font-semibold'
-      : 'text-slate-700 hover:text-blue-600 dark:text-slate-200 dark:hover:text-white'
+      ? 'text-blue-700 dark:text-blue-400 after:w-full'
+      : 'text-slate-600 hover:text-blue-700 dark:text-slate-300 dark:hover:text-blue-400 after:w-0 hover:after:w-full'
     }
   `;
 
+  // Mobile navigation styles
   const mobileLinkStyles = (path) => `
-    block px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200
+    group flex items-center justify-between
+    rounded-xl px-4 py-3
+    text-sm font-semibold
+    transition-all duration-200
     ${isActive(path)
-      ? 'bg-blue-50 text-blue-600 font-semibold dark:bg-blue-900/60 dark:text-blue-400'
-      : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-200 dark:hover:bg-slate-800/60 dark:hover:text-white'
+      ? 'bg-blue-50 text-blue-700 ring-1 ring-blue-100 dark:bg-blue-950/60 dark:text-blue-400 dark:ring-blue-900/50'
+      : 'text-slate-700 hover:bg-slate-50 hover:text-blue-700 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-blue-400'
     }
   `;
-
-  // Navigation Dropdown Component
-  const NavDropdown = ({ title, items, basePath }) => (
-    <div className="relative group/nav">
-      <button className={linkStyles(basePath)}>
-        <span>{title}</span>
-        <ChevronDown className="h-3.5 w-3.5 text-slate-400 group-hover/nav:rotate-180 transition-transform duration-200" />
-      </button>
-
-      <div className="absolute top-full left-1/2 -translate-x-1/2 pt-3 w-56 opacity-0 pointer-events-none group-hover/nav:opacity-100 group-hover/nav:pointer-events-auto transition-all duration-300 translate-y-2 group-hover/nav:translate-y-0">
-        <div className="bg-white/85 dark:bg-slate-900/90 backdrop-blur-2xl border border-white/60 dark:border-slate-800 rounded-[1.25rem] shadow-[0_20px_40px_-15px_rgba(0,0,0,0.05)] p-2 flex flex-col gap-1">
-          {items.map((item, idx) => {
-            const itemPath = `${basePath}/${item.path}`;
-            const itemActive = location.pathname === itemPath;
-            return (
-              <Link
-                key={idx}
-                to={itemPath}
-                className={`px-3.5 py-2.5 rounded-xl text-[13px] font-semibold flex items-center justify-between transition-all duration-200 ${itemActive
-                    ? 'bg-blue-50/80 text-blue-700 dark:bg-blue-900/60 dark:text-blue-400 shadow-[0_2px_10px_-4px_rgba(59,130,246,0.2)]'
-                    : 'text-slate-600 hover:bg-slate-50/90 dark:text-slate-300 dark:hover:bg-slate-800/60 hover:text-blue-700 dark:hover:text-blue-400'
-                  }`}
-              >
-                <span>{item.label}</span>
-                {itemActive && (
-                  <Check className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-                )}
-              </Link>
-            );
-          })}
-        </div>
-      </div>
-    </div>
-  );
 
   const availableLanguages = [
     { code: 'en', label: 'English', flag: '🇺🇸' },
-    { code: 'am', label: 'አማርኛ', flag: '🇪🇹' }
+    { code: 'am', label: 'አማርኛ', flag: '🇪🇹' },
   ];
 
   const currentLang =
-    availableLanguages.find((l) => l.code === i18n.language) ||
-    availableLanguages[0];
+    availableLanguages.find(
+      (language) => language.code === i18n.language
+    ) || availableLanguages[0];
+
+  // Shared navigation links
+  const navigationLinks = [
+    {
+      label: t('nav.about', 'About'),
+      to: '/about',
+      activePath: '/about',
+    },
+    {
+      label: t('nav.howItWorks', 'How It Works'),
+      to: '/#how-it-works',
+      activePath: '/#how-it-works',
+      onClick: handleHowItWorks,
+    },
+    {
+      label: t('nav.exploreCategories', 'Explore by Categories'),
+      to: '/#explore-domains',
+      activePath: '/#explore-domains',
+      onClick: handleExploreCategories,
+    },
+    {
+      label: t('nav.contact', 'Contact'),
+      to: '/contact',
+      activePath: '/contact',
+    },
+  ];
 
   return (
-    <nav className="sticky top-0 z-50 w-full border-b border-white/40 dark:border-slate-800/80 bg-white/60 dark:bg-slate-950/60 backdrop-blur-xl transition-all duration-300">
-      <div className="mx-auto max-w-7xl px-6 sm:px-8 lg:px-10">
-        <div className="flex h-20 items-center justify-between gap-6">
-          {/* BRAND LOGO */}
-          <div className="flex items-center">
+    <nav className="sticky top-0 z-50 w-full border-b border-slate-200/70 bg-white/90 shadow-[0_4px_24px_-18px_rgba(15,23,42,0.25)] backdrop-blur-2xl transition-colors duration-300 dark:border-slate-800/80 dark:bg-slate-950/90">
+      <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8 xl:px-10">
+        <div className="flex h-[76px] items-center justify-between gap-4 xl:h-[82px]">
+
+          {/* LEFT: BRAND AND NAVIGATION */}
+          <div className="flex min-w-0 items-center gap-7 xl:gap-12">
+
+            {/* PROFESSIONAL OPPORTUNITYAI BRAND */}
             <Link
               to="/"
-              className="flex items-center gap-2.5 text-xl font-bold tracking-tight text-blue-600 dark:text-white group"
+              aria-label="OpportunityAI home"
+              className="group flex shrink-0 items-center gap-2.5"
             >
-              <div className="h-9 w-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform">
-                <GraduationCap className="h-5 w-5" />
+              <div className="relative flex h-10 w-10 items-center justify-center rounded-[14px] bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 text-white shadow-[0_6px_18px_-5px_rgba(79,70,229,0.55)] transition-all duration-300 group-hover:-translate-y-0.5 group-hover:shadow-[0_10px_25px_-5px_rgba(79,70,229,0.6)] sm:h-11 sm:w-11">
+                <div className="absolute inset-[1px] rounded-[13px] border border-white/20" />
+
+                <GraduationCap
+                  className="relative z-10 h-[23px] w-[23px] transition-transform duration-300 group-hover:scale-110"
+                  strokeWidth={2.1}
+                />
+
+                <Sparkles className="absolute -right-1 -top-1 h-3.5 w-3.5 fill-amber-300 text-amber-300" />
               </div>
-              <span className="text-slate-800 dark:text-white font-semibold">
-                Opportunity<span className="text-blue-600 dark:text-blue-400 font-bold">AI</span>
+
+              <span className="flex items-baseline whitespace-nowrap text-[20px] font-extrabold tracking-[-0.065em] sm:text-[22px]">
+                <span className="text-slate-900 transition-colors duration-300 group-hover:text-blue-700 dark:text-white dark:group-hover:text-blue-300">
+                  Opportunity
+                </span>
+
+                <span className="ml-[3px] bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 bg-clip-text font-black italic tracking-[-0.07em] text-transparent">
+                  AI
+                </span>
               </span>
             </Link>
+
+            {/* DESKTOP NAVIGATION */}
+            <div className="hidden items-center gap-6 lg:flex xl:gap-8 2xl:gap-10">
+              {navigationLinks.map((item) => (
+                <Link
+                  key={item.activePath}
+                  to={item.to}
+                  onClick={item.onClick}
+                  className={linkStyles(item.activePath)}
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </div>
           </div>
 
-          {/* DESKTOP NAVIGATION LINKS */}
-          <div className="hidden lg:flex items-center gap-8 xl:gap-10">
-            <Link to="/about" className={linkStyles('/about')}>
-              {t('nav.about', 'About')}
-            </Link>
+          {/* RIGHT: ACTIONS */}
+          <div className="hidden shrink-0 items-center gap-3 md:flex lg:gap-4">
 
-            <NavDropdown
-              title={t('nav.scholarships', 'Scholarships')}
-              basePath="/scholarships"
-              items={[
-                {
-                  label: t('nav.undergraduate', 'Undergraduate'),
-                  path: 'undergraduate'
-                },
-                { label: t('nav.master', "Master's Degree"), path: 'master' },
-                { label: t('nav.phd', 'PhD & Doctoral'), path: 'phd' }
-              ]}
-            />
-
-            <NavDropdown
-              title={t('nav.internships', 'Internships')}
-              basePath="/internships"
-              items={[
-                { label: t('nav.national', 'National'), path: 'national' },
-                {
-                  label: t('nav.international', 'International'),
-                  path: 'international'
-                }
-              ]}
-            />
-
-            <NavDropdown
-              title={t('nav.jobs', 'Jobs')}
-              basePath="/jobs"
-              items={[
-                { label: t('nav.national', 'National'), path: 'national' },
-                {
-                  label: t('nav.international', 'International'),
-                  path: 'international'
-                }
-              ]}
-            />
-          </div>
-
-          {/* RIGHT ACTIONS */}
-          <div className="hidden md:flex items-center gap-4">
-            {/* Language Dropdown Selector */}
+            {/* LANGUAGE SELECTOR */}
             <div className="relative" ref={langRef}>
               <button
-                onClick={() => setLangDropdownOpen(!langDropdownOpen)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all"
-                title="Select Language"
+                type="button"
+                onClick={() =>
+                  setLangDropdownOpen((previous) => !previous)
+                }
+                aria-label="Select language"
+                aria-expanded={langDropdownOpen}
+                className="inline-flex items-center gap-2 rounded-full border border-slate-200/80 bg-white/70 px-3 py-2 text-xs font-bold text-slate-600 transition-all duration-200 hover:border-blue-200 hover:bg-blue-50/80 hover:text-blue-700 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-300 dark:hover:border-blue-800 dark:hover:bg-slate-800 dark:hover:text-blue-400"
               >
-                <Globe className="h-4 w-4 text-slate-700 dark:text-blue-400" />
-                <span className="uppercase">{currentLang.code}</span>
+                <Globe className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+
+                <span className="uppercase tracking-wide">
+                  {currentLang.code}
+                </span>
+
                 <ChevronDown
-                  className={`h-3 w-3 text-slate-400 transition-transform ${langDropdownOpen ? 'rotate-180' : ''
+                  className={`h-3.5 w-3.5 transition-transform duration-200 ${langDropdownOpen ? 'rotate-180' : ''
                     }`}
                 />
               </button>
 
               {langDropdownOpen && (
-                <div className="absolute right-0 mt-2 w-36 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl p-1 z-50">
-                  {availableLanguages.map((lang) => (
+                <div className="absolute right-0 top-full z-50 mt-3 w-44 overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 p-1.5 shadow-[0_18px_50px_-15px_rgba(15,23,42,0.25)] backdrop-blur-xl dark:border-slate-700 dark:bg-slate-900/95">
+                  {availableLanguages.map((language) => (
                     <button
-                      key={lang.code}
-                      onClick={() => changeLanguage(lang.code)}
-                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition-colors ${i18n.language === lang.code
-                          ? 'bg-blue-50 text-blue-600 dark:bg-blue-900/60 dark:text-blue-400 font-semibold'
-                          : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      key={language.code}
+                      type="button"
+                      onClick={() => changeLanguage(language.code)}
+                      className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-xs font-semibold transition-colors ${i18n.language === language.code
+                        ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-400'
+                        : 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800'
                         }`}
                     >
-                      <span className="flex items-center gap-2">
-                        <span>{lang.flag}</span>
-                        <span>{lang.label}</span>
+                      <span className="flex items-center gap-2.5">
+                        <span>{language.flag}</span>
+                        <span>{language.label}</span>
                       </span>
-                      {i18n.language === lang.code && (
-                        <Check className="h-3.5 w-3.5" />
+
+                      {i18n.language === language.code && (
+                        <Check className="h-4 w-4" />
                       )}
                     </button>
                   ))}
@@ -254,65 +311,79 @@ export const Navbar = () => {
               )}
             </div>
 
-            {/* Dark Mode Switch */}
+            {/* THEME SWITCH */}
             <button
+              type="button"
               onClick={toggleTheme}
-              className="p-2 rounded-full text-slate-700 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all"
-              title="Toggle Dark Mode"
+              aria-label={
+                darkMode ? 'Switch to light mode' : 'Switch to dark mode'
+              }
+              className="flex h-9 w-9 items-center justify-center rounded-full text-slate-500 transition-all duration-200 hover:bg-amber-50 hover:text-amber-600 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-amber-400"
             >
               {darkMode ? (
-                <Sun className="h-4 w-4 text-amber-400" />
+                <Sun className="h-[18px] w-[18px] text-amber-400" />
               ) : (
-                <Moon className="h-4 w-4 text-slate-700" />
+                <Moon className="h-[18px] w-[18px]" />
               )}
             </button>
 
-            {/* User Account or Forest Green Pill Action Button */}
+            {/* USER ACCOUNT */}
             {user ? (
               <div className="relative" ref={userRef}>
                 <button
-                  onClick={() => setUserDropdownOpen(!userDropdownOpen)}
-                  className="flex items-center gap-2.5 px-4 py-2 rounded-full bg-blue-600 text-white hover:bg-blue-700 transition-all shadow-sm"
+                  type="button"
+                  onClick={() =>
+                    setUserDropdownOpen((previous) => !previous)
+                  }
+                  aria-expanded={userDropdownOpen}
+                  className="flex items-center gap-2.5 rounded-full border border-blue-500/20 bg-gradient-to-r from-blue-600 to-indigo-600 py-1.5 pl-1.5 pr-3.5 text-white shadow-[0_5px_18px_-8px_rgba(79,70,229,0.7)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg"
                 >
-                  <div className="flex h-6 w-6 items-center justify-center rounded-full bg-white/20 text-white font-medium text-xs">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-white/15 text-sm font-bold">
                     {user.name ? (
                       user.name.charAt(0).toUpperCase()
                     ) : (
-                      <User className="h-3.5 w-3.5" />
+                      <User className="h-4 w-4" />
                     )}
-                  </div>
-                  <span className="text-xs font-medium max-w-[100px] truncate">
-                    {user.name}
                   </span>
+
+                  <span className="max-w-[105px] truncate text-xs font-bold">
+                    {user.name || 'My Account'}
+                  </span>
+
                   <ChevronDown
-                    className={`h-3.5 w-3.5 text-white/70 transition-transform ${userDropdownOpen ? 'rotate-180' : ''
+                    className={`h-3.5 w-3.5 text-white/80 transition-transform duration-200 ${userDropdownOpen ? 'rotate-180' : ''
                       }`}
                   />
                 </button>
 
                 {userDropdownOpen && (
-                  <div className="absolute right-0 mt-2 w-56 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl p-2 z-50">
-                    <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800 mb-1">
-                      <p className="text-xs font-semibold text-[#1E293B] dark:text-white truncate">
-                        {user.name}
+                  <div className="absolute right-0 top-full z-50 mt-3 w-64 overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 p-2 shadow-[0_20px_60px_-18px_rgba(15,23,42,0.28)] backdrop-blur-xl dark:border-slate-700 dark:bg-slate-900/95">
+
+                    <div className="mb-1 border-b border-slate-100 px-3 py-3 dark:border-slate-800">
+                      <p className="truncate text-sm font-bold text-slate-900 dark:text-white">
+                        {user.name || 'My Account'}
                       </p>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+
+                      <p className="mt-1 truncate text-xs text-slate-500 dark:text-slate-400">
                         {user.email || 'Student Account'}
                       </p>
                     </div>
 
                     <Link
                       to={
-                        user.role?.name === 'Admin' ? '/admin' : '/dashboard'
+                        user.role?.name === 'Admin'
+                          ? '/admin'
+                          : '/dashboard'
                       }
                       onClick={() => setUserDropdownOpen(false)}
-                      className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                      className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-blue-400"
                     >
                       {user.role?.name === 'Admin' ? (
                         <ShieldCheck className="h-4 w-4 text-blue-600 dark:text-blue-400" />
                       ) : (
                         <Compass className="h-4 w-4 text-blue-600 dark:text-blue-400" />
                       )}
+
                       <span>
                         {user.role?.name === 'Admin'
                           ? 'Admin Panel'
@@ -320,9 +391,19 @@ export const Navbar = () => {
                       </span>
                     </Link>
 
+                    <Link
+                      to="/onboarding/profile"
+                      onClick={() => setUserDropdownOpen(false)}
+                      className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-indigo-50 hover:text-indigo-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-indigo-400"
+                    >
+                      <GraduationCap className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+                      <span>3-Step Profile</span>
+                    </Link>
+
                     <button
+                      type="button"
                       onClick={handleLogout}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 transition-colors mt-1"
+                      className="mt-1 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-red-600 transition-colors hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
                     >
                       <LogOut className="h-4 w-4" />
                       <span>{t('nav.logout', 'Sign Out')}</span>
@@ -331,29 +412,37 @@ export const Navbar = () => {
                 )}
               </div>
             ) : (
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 border-l border-slate-200 pl-4 dark:border-slate-800">
                 <Link
                   to="/login"
-                  className="text-xs font-medium text-slate-700 hover:text-blue-600 dark:text-slate-300 dark:hover:text-white px-2"
+                  className="whitespace-nowrap rounded-full px-3 py-2 text-sm font-semibold text-slate-600 transition-colors hover:text-blue-700 dark:text-slate-300 dark:hover:text-blue-400"
                 >
                   {t('nav.login', 'Sign In')}
                 </Link>
 
-                {/* BLUE PILL BUTTON MATCHING REFERENCE */}
-                <Link to="/register">
-                  <button className="h-10 px-6 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium tracking-wide transition-all shadow-sm">
-                    {t('nav.signup', "Let's Start")}
-                  </button>
+                <Link
+                  to="/register"
+                  className="group inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 px-5 text-sm font-bold text-white shadow-[0_5px_16px_-6px_rgba(79,70,229,0.65)] transition-all duration-200 hover:-translate-y-0.5 hover:from-blue-700 hover:to-indigo-700 hover:shadow-lg"
+                >
+                  {t('nav.signup', "Let's Start")}
+
+                  <span className="transition-transform duration-200 group-hover:translate-x-0.5">
+                    →
+                  </span>
                 </Link>
               </div>
             )}
           </div>
 
-          {/* MOBILE TOGGLE BUTTON */}
-          <div className="flex md:hidden items-center gap-2">
+          {/* MOBILE ACTIONS */}
+          <div className="flex shrink-0 items-center gap-1.5 md:hidden">
             <button
+              type="button"
               onClick={toggleTheme}
-              className="p-2 rounded-full text-slate-700 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+              aria-label={
+                darkMode ? 'Switch to light mode' : 'Switch to dark mode'
+              }
+              className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-600 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
             >
               {darkMode ? (
                 <Sun className="h-5 w-5 text-amber-400" />
@@ -363,117 +452,166 @@ export const Navbar = () => {
             </button>
 
             <button
-              onClick={() => setIsOpen(!isOpen)}
               type="button"
-              className="p-2 rounded-xl text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 focus:outline-none"
+              onClick={() => setIsOpen((previous) => !previous)}
+              aria-label={isOpen ? 'Close menu' : 'Open menu'}
+              aria-expanded={isOpen}
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200/80 bg-white/80 text-slate-700 transition-all hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
             >
-              {isOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
+              {isOpen ? (
+                <X className="h-5 w-5" />
+              ) : (
+                <Menu className="h-5 w-5" />
+              )}
             </button>
           </div>
         </div>
       </div>
 
-      {/* MOBILE MENU PANEL */}
-      {isOpen && (
-        <div className="md:hidden border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-950 p-4 space-y-4">
-          <div className="space-y-1">
-            <Link
-              to="/about"
-              onClick={() => setIsOpen(false)}
-              className={mobileLinkStyles('/about')}
-            >
-              {t('nav.about', 'About')}
-            </Link>
+      {/* MOBILE MENU */}
+      <div
+        className={`grid overflow-hidden transition-[grid-template-rows,opacity] duration-300 ease-in-out md:hidden ${isOpen
+          ? 'grid-rows-[1fr] opacity-100'
+          : 'grid-rows-[0fr] opacity-0'
+          }`}
+        aria-hidden={!isOpen}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <div className="border-t border-slate-200/80 bg-white/95 px-4 pb-5 pt-4 backdrop-blur-2xl dark:border-slate-800 dark:bg-slate-950/95 sm:px-6">
 
-            <div className="pt-2">
-              <span className="px-4 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                {t('nav.scholarships', 'Scholarships')}
-              </span>
-              <div className="mt-1 space-y-1">
+            {/* MOBILE NAVIGATION LINKS */}
+            <div className="space-y-1.5">
+              {navigationLinks.map((item) => (
                 <Link
-                  to="/scholarships/undergraduate"
-                  onClick={() => setIsOpen(false)}
-                  className={mobileLinkStyles('/scholarships/undergraduate')}
-                >
-                  {t('nav.undergraduate', 'Undergraduate')}
-                </Link>
-                <Link
-                  to="/scholarships/master"
-                  onClick={() => setIsOpen(false)}
-                  className={mobileLinkStyles('/scholarships/master')}
-                >
-                  {t('nav.master', "Master's Degree")}
-                </Link>
-                <Link
-                  to="/scholarships/phd"
-                  onClick={() => setIsOpen(false)}
-                  className={mobileLinkStyles('/scholarships/phd')}
-                >
-                  {t('nav.phd', 'PhD Programs')}
-                </Link>
-              </div>
-            </div>
-          </div>
+                  key={item.activePath}
+                  to={item.to}
+                  onClick={(event) => {
+                    if (item.onClick) {
+                      item.onClick(event);
+                    }
 
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">Language</span>
-            <div className="flex gap-2">
-              {availableLanguages.map((lang) => (
-                <button
-                  key={lang.code}
-                  onClick={() => changeLanguage(lang.code)}
-                  className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${i18n.language === lang.code
-                      ? 'bg-blue-600 text-white'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                    }`}
+                    setIsOpen(false);
+                  }}
+                  className={mobileLinkStyles(item.activePath)}
                 >
-                  {lang.label}
-                </button>
+                  <span>{item.label}</span>
+
+                  <span className="text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-blue-600">
+                    →
+                  </span>
+                </Link>
               ))}
             </div>
-          </div>
 
-          <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
-            {user ? (
-              <div className="space-y-2">
-                <div className="flex items-center gap-3 p-3 bg-slate-50 dark:bg-slate-900 rounded-xl">
-                  <div className="h-8 w-8 rounded-full bg-blue-600 text-white font-medium flex items-center justify-center text-xs">
-                    {user.name ? user.name.charAt(0).toUpperCase() : 'U'}
+            {/* MOBILE LANGUAGE SELECTOR */}
+            <div className="mt-4 flex items-center justify-between gap-3 border-t border-slate-100 pt-4 dark:border-slate-800">
+              <span className="flex items-center gap-2 text-xs font-bold text-slate-500 dark:text-slate-400">
+                <Globe className="h-4 w-4" />
+                Language
+              </span>
+
+              <div className="flex items-center gap-2">
+                {availableLanguages.map((language) => (
+                  <button
+                    key={language.code}
+                    type="button"
+                    onClick={() => changeLanguage(language.code)}
+                    className={`rounded-full px-3 py-2 text-xs font-bold transition-all ${i18n.language === language.code
+                      ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
+                      }`}
+                  >
+                    {language.flag} {language.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* MOBILE ACCOUNT */}
+            <div className="mt-4 border-t border-slate-100 pt-4 dark:border-slate-800">
+              {user ? (
+                <div className="space-y-3">
+                  <div className="flex items-center gap-3 rounded-2xl border border-blue-100 bg-gradient-to-r from-blue-50 to-indigo-50/70 p-3.5 dark:border-slate-800 dark:from-slate-900 dark:to-indigo-950/30">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 text-sm font-bold text-white shadow-md">
+                      {user.name
+                        ? user.name.charAt(0).toUpperCase()
+                        : 'U'}
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-bold text-slate-900 dark:text-white">
+                        {user.name || 'My Account'}
+                      </p>
+
+                      <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
+                        {user.email || user.role?.name || 'Student Account'}
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <p className="text-xs font-semibold text-[#1E293B] dark:text-white">
-                      {user.name}
-                    </p>
-                    <p className="text-[10px] text-slate-500 capitalize">
-                      {user.role?.name || 'Student'}
-                    </p>
-                  </div>
+
+                  <Link
+                    to={
+                      user.role?.name === 'Admin'
+                        ? '/admin'
+                        : '/dashboard'
+                    }
+                    onClick={() => setIsOpen(false)}
+                    className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-blue-400"
+                  >
+                    {user.role?.name === 'Admin' ? (
+                      <ShieldCheck className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                    ) : (
+                      <Compass className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                    )}
+
+                    {user.role?.name === 'Admin'
+                      ? 'Admin Panel'
+                      : 'Dashboard'}
+                  </Link>
+
+                  <Link
+                    to="/onboarding/profile"
+                    onClick={() => setIsOpen(false)}
+                    className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-slate-700 transition-colors hover:bg-indigo-50 hover:text-indigo-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-indigo-400"
+                  >
+                    <GraduationCap className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+                    3-Step Profile
+                  </Link>
+
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="flex w-full items-center justify-center gap-2.5 rounded-full border border-red-200 bg-red-50 py-3 text-sm font-bold text-red-600 transition-colors hover:bg-red-100 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-400 dark:hover:bg-red-950/60"
+                  >
+                    <LogOut className="h-4 w-4" />
+                    {t('nav.logout', 'Sign Out')}
+                  </button>
                 </div>
-                <button
-                  onClick={handleLogout}
-                  className="w-full flex items-center justify-center gap-2 py-2.5 rounded-full border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-950/30 text-xs font-medium text-red-600 dark:text-red-400"
-                >
-                  <LogOut className="h-4 w-4" />
-                  <span>{t('nav.logout', 'Sign Out')}</span>
-                </button>
-              </div>
-            ) : (
-              <div className="flex flex-col gap-2 pt-2">
-                <Link to="/register" onClick={() => setIsOpen(false)}>
-                  <button className="w-full h-11 rounded-full bg-blue-600 text-white text-xs font-medium">
-                    {t('nav.signup', "Let's Start")}
-                  </button>
-                </Link>
-                <Link to="/login" onClick={() => setIsOpen(false)}>
-                  <button className="w-full h-10 text-xs font-medium text-slate-700 dark:text-slate-300">
+              ) : (
+                <div className="grid grid-cols-2 gap-3">
+                  <Link
+                    to="/login"
+                    onClick={() => setIsOpen(false)}
+                    className="flex h-11 items-center justify-center rounded-full border border-slate-200 bg-white text-sm font-bold text-slate-700 transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
                     {t('nav.login', 'Sign In')}
-                  </button>
-                </Link>
-              </div>
-            )}
+                  </Link>
+
+                  <Link
+                    to="/register"
+                    onClick={() => setIsOpen(false)}
+                    className="flex h-11 items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 px-3 text-sm font-bold text-white shadow-md transition-all hover:from-blue-700 hover:to-indigo-700"
+                  >
+                    {t('nav.signup', "Let's Start")}
+                    <span>→</span>
+                  </Link>
+                </div>
+              )}
+            </div>
+
           </div>
         </div>
-      )}
+      </div>
     </nav>
   );
 };

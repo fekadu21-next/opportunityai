@@ -80,22 +80,22 @@ export const ProfileComplete = () => {
     e.preventDefault();
     setSaving(true);
     setError('');
+
+    const formattedData = {
+      ...formData,
+      years_of_experience: formData.years_of_experience ? parseInt(formData.years_of_experience) : null,
+      gpa: formData.gpa ? parseFloat(formData.gpa) : null,
+      graduation_year: formData.graduation_year ? parseInt(formData.graduation_year) : null,
+      certifications: formData.certifications ? formData.certifications.split(',').map(s => s.trim()).filter(Boolean) : [],
+      portfolio_urls: formData.portfolio_urls ? formData.portfolio_urls.split(',').map(s => s.trim()).filter(Boolean) : []
+    };
+
     try {
-      const payload = { ...formData };
-      
-      // Convert comma-separated strings to arrays for JSON columns
-      if (payload.certifications) payload.certifications = payload.certifications.split(',').map(s => s.trim()).filter(Boolean);
-      else payload.certifications = null;
-      
-      if (payload.portfolio_urls) payload.portfolio_urls = payload.portfolio_urls.split(',').map(s => s.trim()).filter(Boolean);
-      else payload.portfolio_urls = null;
-
-      if (payload.years_of_experience === '') payload.years_of_experience = null;
-
-      await api.put('/profile', payload);
-      navigate('/skills');
+      await api.put('/profile', formattedData);
+      navigate('/dashboard');
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to update profile.');
+      console.error(err);
+      setError(err.response?.data?.message || 'Failed to update profile. Please verify your details.');
     } finally {
       setSaving(false);
     }
@@ -113,49 +113,49 @@ export const ProfileComplete = () => {
   }
 
   return (
-    <div className="w-full mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-8 space-y-6 animate-in fade-in duration-300">
+    <div className="w-full px-4 sm:px-8 lg:px-12 xl:px-16 py-8 sm:py-10 space-y-6 animate-in fade-in duration-300">
 
       {/* Dynamic Navigation Row */}
       <div className="flex items-center justify-between">
         <button
           onClick={() => navigate(-1)}
-          className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-slate-500 hover:text-slate-900 border border-slate-200/60 bg-white hover:bg-slate-50 rounded-xl transition-all active:scale-[0.98] cursor-pointer"
+          className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-slate-600 hover:text-slate-900 border border-slate-200 bg-white hover:bg-slate-50 rounded-xl transition-all hover:-translate-y-0.5 active:scale-[0.98] cursor-pointer shadow-sm"
         >
           <ArrowLeft className="h-3.5 w-3.5 stroke-[2.5]" /> Back
         </button>
       </div>
 
       {/* Primary Structural Panel Form Container */}
-      <div className="bg-white border border-slate-200/80 p-6 sm:p-8 rounded-3xl shadow-sm relative overflow-hidden group">
+      <div className="bg-white border border-slate-200/90 p-6 sm:p-10 rounded-3xl shadow-sm hover:shadow-md transition-shadow relative overflow-hidden group">
 
         {/* Subtle Form Context Header Accent Branding */}
         <div className="flex items-start gap-4 mb-8 pb-6 border-b border-slate-100">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 border border-blue-100">
-            <GraduationCap className="h-6 w-6 stroke-[2]" />
+          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 border border-blue-100 shadow-sm">
+            <GraduationCap className="h-7 w-7 stroke-[2]" />
           </div>
           <div>
-            <h1 className="text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">Complete Your Profile</h1>
-            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mt-0.5">Academic Verification Parameters</p>
+            <h1 className="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">Complete Your Profile</h1>
+            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mt-1">Academic Verification Parameters</p>
           </div>
         </div>
 
         {error && (
-          <div className="mb-6 rounded-2xl bg-red-50/70 p-4 text-sm font-medium text-red-700 border border-red-200/60 backdrop-blur-sm animate-in slide-in-from-top-2">
+          <div className="mb-6 rounded-2xl bg-red-50/80 p-4 text-sm font-medium text-red-700 border border-red-200 backdrop-blur-sm animate-in slide-in-from-top-2">
             {error}
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-6">
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
             <Input id="university" label="University" value={formData.university} onChange={handleChange} placeholder="e.g. Harvard University" />
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="degree" className="text-xs font-bold uppercase tracking-wider text-slate-400">Degree</label>
+              <label htmlFor="degree" className="text-xs font-bold uppercase tracking-wider text-slate-700">Degree</label>
               <div className="relative">
                 <select
                   id="degree"
                   value={formData.degree}
                   onChange={handleChange}
-                  className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-900 focus:outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all appearance-none cursor-pointer"
+                  className="w-full h-11 px-3.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-900 focus:outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all appearance-none cursor-pointer shadow-sm"
                 >
                   <option value="">Select Degree</option>
                   <option value="Bachelor">Bachelor</option>
@@ -168,13 +168,13 @@ export const ProfileComplete = () => {
               </div>
             </div>
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="field_of_study_id" className="text-xs font-bold uppercase tracking-wider text-slate-400">Field of Study</label>
+              <label htmlFor="field_of_study_id" className="text-xs font-bold uppercase tracking-wider text-slate-700">Field of Study</label>
               <div className="relative">
                 <select
                   id="field_of_study_id"
                   value={formData.field_of_study_id}
                   onChange={handleChange}
-                  className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-900 focus:outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all appearance-none cursor-pointer"
+                  className="w-full h-11 px-3.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-900 focus:outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all appearance-none cursor-pointer shadow-sm"
                 >
                   <option value="">Select Field of Study</option>
                   {fieldsOfStudy.map(f => (
@@ -191,13 +191,13 @@ export const ProfileComplete = () => {
 
             {/* Native Modern Dropdown Selector Layer */}
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="english_level" className="text-xs font-bold uppercase tracking-wider text-slate-400">English Level</label>
+              <label htmlFor="english_level" className="text-xs font-bold uppercase tracking-wider text-slate-700">English Level</label>
               <div className="relative">
                 <select
                   id="english_level"
                   value={formData.english_level}
                   onChange={handleChange}
-                  className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-900 focus:outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all appearance-none cursor-pointer"
+                  className="w-full h-11 px-3.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-900 focus:outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all appearance-none cursor-pointer shadow-sm"
                 >
                   <option value="">Select Level</option>
                   <option value="Beginner">Beginner</option>
@@ -217,13 +217,13 @@ export const ProfileComplete = () => {
             <Input id="portfolio_urls" label="Portfolio URLs (Optional, comma separated)" value={formData.portfolio_urls} onChange={handleChange} placeholder="e.g. github.com/user, dribbble.com/user" />
 
             {/* Search Combobox Dropdown Component Layer */}
-            <div className="flex flex-col gap-1.5 sm:col-span-2 relative">
-              <label htmlFor="country_id" className="text-xs font-bold uppercase tracking-wider text-slate-400">Country</label>
+            <div className="flex flex-col gap-1.5 sm:col-span-2 lg:col-span-3 relative">
+              <label htmlFor="country_id" className="text-xs font-bold uppercase tracking-wider text-slate-700">Country</label>
               <div className="relative">
                 <input
                   type="text"
                   placeholder={countries.find(c => c.id == formData.country_id)?.name || "Search and select country..."}
-                  className="w-full h-11 pl-10 pr-4 rounded-xl border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all"
+                  className="w-full h-11 pl-10 pr-4 rounded-xl border border-slate-300 text-sm font-semibold text-slate-900 focus:outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all shadow-sm"
                   value={showCountryDropdown ? countrySearch : (countries.find(c => c.id == formData.country_id)?.name || '')}
                   onChange={(e) => {
                     setCountrySearch(e.target.value);
@@ -248,7 +248,7 @@ export const ProfileComplete = () => {
                           key={c.id}
                           className="relative cursor-pointer select-none py-2.5 px-3.5 font-semibold text-slate-700 hover:text-blue-700 rounded-lg hover:bg-blue-50/70 transition-colors"
                           onMouseDown={(e) => {
-                            e.preventDefault(); // Prevents input onBlur from firing before this executes
+                            e.preventDefault();
                             setFormData({ ...formData, country_id: c.id });
                             setCountrySearch('');
                             setShowCountryDropdown(false);
@@ -268,21 +268,21 @@ export const ProfileComplete = () => {
             </div>
 
             {/* Custom Modernized Bio Container Elements */}
-            <div className="flex flex-col gap-1.5 sm:col-span-2">
-              <label htmlFor="bio" className="text-xs font-bold uppercase tracking-wider text-slate-400">Bio / About Me</label>
+            <div className="flex flex-col gap-1.5 sm:col-span-2 lg:col-span-3">
+              <label htmlFor="bio" className="text-xs font-bold uppercase tracking-wider text-slate-700">Bio / About Me</label>
               <textarea
                 id="bio"
                 rows="4"
                 value={formData.bio}
                 onChange={handleChange}
-                className="w-full p-3.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all resize-none placeholder:text-slate-400 placeholder:font-medium"
+                className="w-full p-4 rounded-xl border border-slate-300 text-sm font-semibold text-slate-900 focus:outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all resize-none placeholder:text-slate-400 placeholder:font-medium shadow-sm"
                 placeholder="Tell us a little bit about yourself..."
               ></textarea>
             </div>
           </div>
 
           <div className="flex justify-end pt-4 border-t border-slate-100">
-            <Button type="submit" isLoading={saving}>
+            <Button type="submit" isLoading={saving} className="py-3 px-8 text-sm font-bold shadow-lg shadow-blue-600/25 hover:shadow-blue-600/40 hover:-translate-y-0.5 active:scale-95 transition-all">
               <Save className="mr-2 h-4 w-4 stroke-[2.2]" /> Save Profile
             </Button>
           </div>

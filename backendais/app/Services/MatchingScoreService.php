@@ -114,24 +114,21 @@ class MatchingScoreService
             }
         }
 
-        if (count($userSkills) > 0) {
-            $oppText = strtolower(($opportunity->title ?? '') . ' ' . ($opportunity->description ?? '') . ' ' . ($opportunity->tags ? json_encode($opportunity->tags) : ''));
-            $matchedSkillsCount = 0;
+        $oppText = strtolower(($opportunity->title ?? '') . ' ' . ($opportunity->description ?? '') . ' ' . ($opportunity->tags ? json_encode($opportunity->tags) : ''));
+        $matchedSkillsList = [];
 
+        if (count($userSkills) > 0) {
             foreach ($userSkills as $skill) {
-                // simple word boundary match
                 if (preg_match('/\b' . preg_quote($skill, '/') . '\b/i', $oppText)) {
-                    $matchedSkillsCount++;
+                    $matchedSkillsList[] = $skill;
                 }
             }
 
-            if ($matchedSkillsCount > 0) {
-                // Max 20 points, proportional to skills matched
-                $ratio = min($matchedSkillsCount / max(1, count($userSkills)), 1.0);
+            if (count($matchedSkillsList) > 0) {
+                $ratio = min(count($matchedSkillsList) / max(1, count($userSkills)), 1.0);
                 $scores['skills_score'] = 20 * $ratio;
             }
         } else {
-            // If user has no skills listed, we don't penalize completely, give a baseline if field matches
             if ($scores['field_score'] > 0) {
                 $scores['skills_score'] = 10;
             }
@@ -139,10 +136,73 @@ class MatchingScoreService
 
         /*
         |--------------------------------------------------------------------------
-        | FINAL SCORE
+        | PREFERENCES & CAREER INTERESTS 15%
         |--------------------------------------------------------------------------
         */
-        $scores['match_score'] = array_sum($scores);
+        $prefScore = 0;
+        // 1. Preferred Opportunity Types
+        $prefTypes = $profile->preferred_opportunity_types ?? $profile->interests ?? [];
+        if (!empty($prefTypes) && $opportunity->category) {
+            $catName = strtolower($opportunity->category->name);
+            foreach ($prefTypes as $pt) {
+                if (str_contains($catName, strtolower(rtrim($pt, 's')))) {
+                    $prefScore += 6;
+                    break;
+                }
+            }
+        }
+
+        // 2. Career Interests & Interest Tags
+        $interests = array_merge($profile->career_interests ?? [], $profile->interest_tags ?? []);
+        $matchedCareer = null;
+        if (!empty($interests)) {
+            foreach ($interests as $interest) {
+                $intLower = strtolower($interest);
+                if (str_contains($oppText, $intLower)) {
+                    $prefScore += 5;
+                    $matchedCareer = $interest;
+                    break;
+                }
+            }
+        }
+
+        // 3. Work Arrangement (Remote / Onsite / Hybrid)
+        if ($profile->work_arrangement && $opportunity->location_type) {
+            if (str_contains(strtolower($profile->work_arrangement), strtolower($opportunity->location_type)) ||
+                str_contains(strtolower($profile->work_arrangement), 'any')) {
+                $prefScore += 4;
+            }
+        }
+
+        $scores['other_score'] = min(15, $prefScore);
+
+        /*
+        |--------------------------------------------------------------------------
+        | FINAL SCORE & MATCH REASON
+        |--------------------------------------------------------------------------
+        */
+        $scores['match_score'] = min(100, (int) round(array_sum([
+            $scores['preferred_country_score'],
+            $scores['field_score'],
+            $scores['degree_score'],
+            $scores['gpa_score'],
+            $scores['skills_score'],
+            $scores['other_score'],
+        ])));
+
+        // Formulate a crisp, descriptive match reason
+        if (!empty($matchedSkillsList)) {
+            $names = array_map('ucwords', array_slice($matchedSkillsList, 0, 3));
+            $scores['reason'] = 'Strong skills match: ' . implode(' · ', $names);
+        } elseif ($scores['field_score'] >= 20) {
+            $scores['reason'] = 'Education match: ' . ($profile->degree ?: "Degree") . ' in ' . ($profile->field_of_study ?: 'your field');
+        } elseif ($matchedCareer) {
+            $scores['reason'] = 'Matches career interest in ' . $matchedCareer;
+        } elseif ($scores['preferred_country_score'] > 0) {
+            $scores['reason'] = 'Location match for ' . ($opportunity->country->name ?? 'selected region');
+        } else {
+            $scores['reason'] = 'Matched based on your academic and career profile';
+        }
 
         return $scores;
     }

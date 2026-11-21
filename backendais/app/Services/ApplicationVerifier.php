@@ -40,17 +40,22 @@ class ApplicationVerifier
         $reachable = false;
         $fetchNote = '';
         if (config('opportunity.verify_application_urls', true)) {
-            $result = $this->webPageFetcher->fetch($candidate);
-            if ($result['success']) {
+            if ($candidate === $sourceUrl) {
+                // If application URL is the same as source URL, avoid redundant fetch
                 $reachable = true;
-                // Record the final URL after redirects when it is valid and more specific.
-                $resolved = $result['final_url'] ?? $candidate;
-                if ($resolved !== $candidate && $this->isUsableUrl($resolved)) {
-                    $fetchNote = ' redirected to ' . $resolved;
-                    $candidate = $resolved;
-                }
             } else {
-                $fetchNote = ' unreachable (' . ($result['error'] ?? 'unknown') . ')';
+                $result = $this->webPageFetcher->fetch($candidate);
+                if ($result['success']) {
+                    $reachable = true;
+                    // Record the final URL after redirects when it is valid and more specific.
+                    $resolved = $result['final_url'] ?? $candidate;
+                    if ($resolved !== $candidate && $this->isUsableUrl($resolved)) {
+                        $fetchNote = ' redirected to ' . $resolved;
+                        $candidate = $resolved;
+                    }
+                } else {
+                    $fetchNote = ' unreachable (' . ($result['error'] ?? 'unknown') . ')';
+                }
             }
         }
 

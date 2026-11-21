@@ -91,7 +91,6 @@ class OpportunityService
         ]);
     }
 
-    // ✅ ONLY 3 categories
     private function normalizeCategory($category)
     {
         $category = strtolower($category);
@@ -100,8 +99,16 @@ class OpportunityService
             return 'Internship';
         }
 
-        if (str_contains($category, 'job')) {
+        if (str_contains($category, 'job') || str_contains($category, 'career') || str_contains($category, 'work') || str_contains($category, 'employ')) {
             return 'Job';
+        }
+
+        if (str_contains($category, 'train') || str_contains($category, 'bootcamp') || str_contains($category, 'course') || str_contains($category, 'workshop')) {
+            return 'Training';
+        }
+
+        if (str_contains($category, 'compet') || str_contains($category, 'contest') || str_contains($category, 'hackathon') || str_contains($category, 'challenge')) {
+            return 'Competition';
         }
 
         return 'Scholarship';

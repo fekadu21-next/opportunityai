@@ -12,7 +12,7 @@ return [
     */
 
     // Minimum number of valid DB results before triggering web discovery
-    'min_results_threshold' => (int) env('OPPORTUNITY_MIN_RESULTS', 5),
+    'min_results_threshold' => (int) env('OPPORTUNITY_MIN_RESULTS', 3),
 
     // Default target year used when generating search queries
     'discovery_year' => (int) env('OPPORTUNITY_DISCOVERY_YEAR', (new DateTimeImmutable())->modify('+1 year')->format('Y')),
@@ -43,8 +43,8 @@ return [
         : ['weworkremotely.com', 'remote.co', 'jobs.lever.co', 'boards.greenhouse.io', 'apply.workable.com', 'remoteok.com', 'wellfound.com'],
 
     // Webpage fetch timeouts (seconds)
-    'fetch_timeout' => (int) env('OPPORTUNITY_FETCH_TIMEOUT', 25),
-    'fetch_connect_timeout' => (int) env('OPPORTUNITY_FETCH_CONNECT_TIMEOUT', 10),
+    'fetch_timeout' => (int) env('OPPORTUNITY_FETCH_TIMEOUT', 10),
+    'fetch_connect_timeout' => (int) env('OPPORTUNITY_FETCH_CONNECT_TIMEOUT', 5),
 
     // Minimum delay between requests to the same domain (seconds)
     'crawl_delay_seconds' => (int) env('OPPORTUNITY_CRAWL_DELAY', 2),
@@ -67,7 +67,8 @@ return [
     'gemini_retry_delay' => (int) env('OPPORTUNITY_GEMINI_RETRY_DELAY', 1000),
 
     // Minimum trust score for an opportunity to be returned in normal searches
-    'min_trust_score' => (int) env('OPPORTUNITY_MIN_TRUST_SCORE', 40),
+    // Lowered to 20 to show more opportunities while still filtering out very low trust scores
+    'min_trust_score' => (int) env('OPPORTUNITY_MIN_TRUST_SCORE', 20),
 
     // Domains whose career sites aggressively block automated crawling
     // (403 / robots.txt). Candidate URLs from these hosts are skipped before the
@@ -101,8 +102,26 @@ return [
     // Enable/disable semantic search
     'semantic_search_enabled' => (bool) env('OPPORTUNITY_SEMANTIC_SEARCH_ENABLED', true),
 
-    // Minimum similarity threshold for typed-search vector matches (0.0 to 1.0)
-    'min_similarity_threshold' => (float) env('OPPORTUNITY_MIN_SIMILARITY', 0.7),
+    // Minimum similarity threshold for typed-search vector matches (0.0 to 1.0).
+    // This is the strict gate used by fuzzy matches elsewhere (e.g. findSimilar).
+    // Lowered to 0.6 to show more opportunities while maintaining relevance
+    'min_similarity_threshold' => (float) env('OPPORTUNITY_MIN_SIMILARITY', 0.6),
+
+    // Minimum similarity for user-typed search queries. A relaxed gate so natural
+    // language queries still surface relevant-but-not-a-perfect-match rows
+    // (cosine ~0.55 shows clear topical relevance with the query-embedding model).
+    // Lowered to 0.45 to show more opportunities for user searches
+    'typed_min_similarity' => (float) env('OPPORTUNITY_TYPED_MIN_SIMILARITY', 0.45),
+
+    // Minimum similarity for technical role queries (developer, engineer, etc.)
+    // to prevent unrelated roles with marginal similarity from contaminating results
+    // Lowered to 0.45 to show more technical opportunities
+    'technical_min_similarity' => (float) env('OPPORTUNITY_TECHNICAL_MIN_SIMILARITY', 0.45),
+
+    // Minimum similarity for business/field-specific queries (accounting, finance, etc.)
+    // Higher threshold to avoid irrelevant results for field-specific searches
+    // Lowered to 0.55 to show more field-specific opportunities
+    'business_min_similarity' => (float) env('OPPORTUNITY_BUSINESS_MIN_SIMILARITY', 0.55),
 
     // Browse/hover pages (category + type, no typed text) already hard-filter in
     // SQL, so embeddings only need to RANK those rows. 0.0 ranks every filtered
@@ -110,9 +129,10 @@ return [
     'browse_min_similarity' => (float) env('OPPORTUNITY_BROWSE_MIN_SIMILARITY', 0.0),
 
     // Hybrid search weights (must sum to 1.0)
+    // Adjusted to give more weight to semantic search for better relevance
     'search_weights' => [
-        'semantic' => (float) env('OPPORTUNITY_SEMANTIC_WEIGHT', 0.7),
-        'keyword' => (float) env('OPPORTUNITY_KEYWORD_WEIGHT', 0.2),
+        'semantic' => (float) env('OPPORTUNITY_SEMANTIC_WEIGHT', 0.75),
+        'keyword' => (float) env('OPPORTUNITY_KEYWORD_WEIGHT', 0.15),
         'freshness' => (float) env('OPPORTUNITY_FRESHNESS_WEIGHT', 0.1),
     ],
 
@@ -132,12 +152,13 @@ return [
     // When a user search triggers web discovery, run it synchronously inline so
     // results can surface without a background queue worker running. Set to false
     // to dispatch discovery through the queue instead.
+    // Keep as true to show all results immediately after discovery completes
     'sync_user_discovery' => (bool) env('OPPORTUNITY_SYNC_USER_DISCOVERY', true),
 
     // Live (user-triggered) discovery budget. Every candidate URL schedules a
     // Gemini extraction job, so keeping these small avoids exhausting the free
     // embedding/extraction quota on a single search. The scheduled
     // `opportunities:discover` run uses the full strategy budget instead.
-    'live_discovery_max_queries' => (int) env('OPPORTUNITY_LIVE_DISCOVERY_MAX_QUERIES', 4),
+    'live_discovery_max_queries' => (int) env('OPPORTUNITY_LIVE_DISCOVERY_MAX_QUERIES', 3),
     'live_discovery_per_query' => (int) env('OPPORTUNITY_LIVE_DISCOVERY_PER_QUERY', 2),
 ];
